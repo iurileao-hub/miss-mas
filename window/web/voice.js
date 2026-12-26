@@ -45,7 +45,8 @@ export class Voice {
       this.onproblem?.("no_microphone");
       return;
     }
-    const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((kind) => MediaRecorder.isTypeSupported(kind));
+    // The first one plays on every phone, whoever recorded it.
+    const type = ["audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((kind) => MediaRecorder.isTypeSupported(kind));
     const parts = [];
     this.recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 64000 } : {});
     this.recorder.addEventListener("dataavailable", (event) => parts.push(event.data));

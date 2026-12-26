@@ -181,6 +181,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
                     "taken_down": bool(o["taken_down"]),
                     "scene": f"/ornaments/{o['round_id']}/scene.glb",
                     "cover": f"/ornaments/{o['round_id']}/cover.webp",
+                    "voices": f"/api/ornaments/{o['round_id']}/voices" if o["speaks"] else None,
                 }
                 for o in hanging
             ],

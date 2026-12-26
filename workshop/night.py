@@ -10,6 +10,7 @@ import shutil
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,7 @@ from workshop.candle import candle
 from workshop.keep import keep
 from workshop.listen import Unclear, listen
 from workshop.photo_globe import photo_globe
+from workshop.voices import caption
 from workshop.window_client import Window
 
 log = logging.getLogger("workshop")
@@ -76,6 +78,16 @@ def night(window: Window, pair: Pair, runs: Path, outside: Outside) -> int:
                     log.error(
                         "round %s has no photo globe either: %s", manifest.round_id, type(second).__name__
                     )
+    if pair.next_morning(now()) >= pair.opening():
+        for folder in sorted(
+            p.parent for p in runs.glob("*/hung.json") if not (p.parent / "spoken").exists()
+        ):
+            try:
+                give_voices(window, pair, folder, outside.deepgram)
+            except Exception as error:
+                broken += 1
+                log.error("round %s has no voice yet: %s", folder.name, type(error).__name__)
+                log.debug("", exc_info=True)
     for folder in sorted(p.parent for p in runs.glob("*/hung.json") if not (p.parent / "kept").exists()):
         try:
             put_away(folder, outside.box)
@@ -91,9 +103,9 @@ def make(window: Window, pair: Pair, folder: Path, manifest: Manifest, outside: 
             (folder / role).write_bytes(window.file(manifest.round_id, role))
 
     said = {}
-    for role, lang in ((Role.STORY, manifest.storyteller_lang), (Role.GUESS, manifest.guesser_lang)):
+    for role in (Role.STORY, Role.GUESS):
         try:
-            said[role] = hear(folder, manifest, role, lang, pair.names, outside.deepgram)
+            said[role] = hear(folder, manifest, role, pair.names, outside.deepgram)["text"]
         except Unclear:
             window.ask_again(manifest.round_id, Spoken(role))
             shutil.rmtree(folder)
@@ -123,16 +135,18 @@ def make(window: Window, pair: Pair, folder: Path, manifest: Manifest, outside: 
 
 
 def hear(
-    folder: Path, manifest: Manifest, role: Role, lang: str, names: tuple[str, ...], deepgram: httpx.Client
-) -> str:
+    folder: Path, manifest: Manifest, role: Role, names: tuple[str, ...], deepgram: httpx.Client
+) -> dict:
+    """The text, and for a voice also when each word starts."""
     mime = manifest.files[role]
     data = (folder / role).read_bytes()
     if mime == "text/plain":
-        return data.decode("utf-8")
+        return {"text": data.decode("utf-8")}
+    lang = manifest.storyteller_lang if role is Role.STORY else manifest.guesser_lang
     return once(
         folder / f"{role}.words.json",
         lambda: listen(deepgram, data, mime, lang, names, manifest.question).to_dict(),
-    )["text"]
+    )
 
 
 def build(folder: Path, brief: Brief, outside: Outside) -> Path | None:
@@ -201,6 +215,28 @@ def hang(
     done = {"kind": kind, "visible_from": visible_from.isoformat(), "day": day.isoformat()}
     (folder / "hung.json").write_text(json.dumps(done), "utf-8")
     return kind
+
+
+def give_voices(window: Window, pair: Pair, folder: Path, deepgram: httpx.Client) -> None:
+    """On the eve of opening day, and after it with each new ornament, the voices go back."""
+    manifest = Manifest.model_validate_json((folder / "manifest.json").read_text("utf-8"))
+    done = json.loads((folder / "hung.json").read_text("utf-8"))
+    visible_from = max(pair.opening(), datetime.fromisoformat(done["visible_from"]))
+    read_before = folder / "brief.json"
+    brief = Brief.model_validate_json(read_before.read_text("utf-8")) if read_before.exists() else None
+    # A candle is a story that hurts. A guess made without knowing that is not played next to it.
+    roles = (Role.STORY,) if done["kind"] == Kind.CANDLE else (Role.GUESS, Role.STORY)
+    for role in roles:
+        try:
+            words = caption(
+                hear(folder, manifest, role, pair.names, deepgram), brief if role is Role.STORY else None
+            )
+        except Unclear:
+            words = {"words": [], "end": 0}
+        sound = None if manifest.files[role] == "text/plain" else (folder / role).read_bytes()
+        window.give_voice(manifest.round_id, Spoken(role), visible_from, words, sound)
+    (folder / "spoken").touch()
+    log.info("round %s has its voices back", manifest.round_id)
 
 
 def put_away(folder: Path, box: httpx.Client) -> None:

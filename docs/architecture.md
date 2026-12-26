@@ -50,7 +50,7 @@ glass. A hit shows the object itself, in translucent gold: about 10% opaque at t
 rim, which is what makes it read as a golden ball.
 
 The run on the eve of opening day also returns the recordings to the window, with the captions and the cues that light up the
-scene, to be released in the morning.
+scene, to be released in the morning. From then on, each new ornament arrives with its voices.
 
 ## An ornament is an object, not a program
 The elf writes JavaScript, but that code runs only inside the workshop. What leaves is a

@@ -64,6 +64,7 @@ def test_voices_wait_for_opening_day(world):
     paths = [f"/api/ornaments/{rid}/voices", f"/api/ornaments/{rid}/voices/story"]
     for client in (world.browser("nara"), world.browser("teo"), world.browser()):
         assert [client.get(p).status_code for p in paths] == [404, 404]
+    assert world.browser("teo").get("/api/tree").json()["ornaments"][0]["voices"] is None
     world.clock.ahead = timedelta(days=10)
     assert world.browser("teo").get(paths[0]).json()["story"]["caption"]["words"] == [["cat", 1]]
     assert world.browser("teo").get(paths[1]).content == VOICE

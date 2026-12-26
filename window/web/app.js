@@ -1,3 +1,4 @@
+import { Voices } from "./listen.js";
 import { shrink, Voice } from "./voice.js";
 import { lang, onLanguage, startLanguages, suggestLanguage, t } from "./words.js";
 
@@ -108,6 +109,7 @@ function draw() {
   $("note").hidden = !tree.sample;
   $("note").textContent = tree.sample ? t(unknown ? "unknown_link" : "sample") : "";
   for (const button of document.querySelectorAll(".act")) button.hidden = tree.sample;
+  if (!said && tree.ornaments.some((ornament) => ornament.voices)) say("opened");
   if (tree.sample) return;
 
   $("act-again").hidden = !again.length;
@@ -223,6 +225,7 @@ send(guess, async () => {
 // One ornament, up close
 
 let shown;
+const voices = new Voices($("ornament"), (part) => globe?.light(part));
 
 function drawOrnament() {
   if (!shown) return;
@@ -233,6 +236,11 @@ function drawOrnament() {
     $("call").textContent = t("call", tree.other);
     $("call").href = tree.other.contact_url;
   }
+  // One thing stands out: the voices, once they are here. A candle still asks for a call first.
+  const calls = !shown.voices || shown.kind === "candle";
+  $("ornament").classList.toggle("speaks", Boolean(shown.voices));
+  $("call").className = calls ? "main" : "quiet";
+  $("listen").className = calls && tree.other ? "quiet" : "main";
   $("take-down").hidden = tree.sample;
   $("take-down").textContent = t(shown.taken_down ? "put_back" : "take_down");
 }
@@ -243,6 +251,8 @@ function openOrnament(ornament) {
   seen.add(ornament.id);
   localStorage.setItem("seen", JSON.stringify([...seen]));
   drawOrnament();
+  const teller = person(ornament.storyteller);
+  voices.open(ornament.voices, { story: teller, guess: teller === tree.me ? tree.other : tree.me });
   $("ornament").showModal();
 }
 
@@ -258,7 +268,10 @@ async function closer(ornament) {
   }
 }
 
-$("ornament").addEventListener("close", () => globe?.close());
+$("ornament").addEventListener("close", () => {
+  voices.close();
+  globe?.close();
+});
 
 $("take-down").addEventListener("click", async () => {
   const body = JSON.stringify({ taken_down: !shown.taken_down });

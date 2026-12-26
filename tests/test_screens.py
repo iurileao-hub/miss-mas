@@ -3,15 +3,17 @@
 With SHOTS=folder, each test also leaves a picture there.
 """
 
+import io
 import os
 import threading
 import time
+import wave
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from shared.contracts import Kind, now
+from shared.contracts import Kind, Spoken, now
 from tests.conftest import photo
 from workshop.photo_globe import photo_globe
 
@@ -184,6 +186,118 @@ def test_a_candle_opens_too(visit, hung):
     nara = visit("nara")
     nara.click("#hanging .is-candle button")
     nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
+
+
+def tone(seconds: float) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as sound:
+        sound.setparams((1, 1, 8000, 0, "NONE", None))
+        sound.writeframes(bytes(128 + 40 * (i // 20 % 2) for i in range(int(8000 * seconds))))
+    return out.getvalue()
+
+
+def speak(world, rid, guess=None, story=None):
+    """Each voice is a caption and a sound, or a caption alone."""
+    since = now() - timedelta(minutes=1)
+    for role, (caption, sound) in {"guess": guess, "story": story}.items():
+        world.window.give_voice(rid, Spoken(role), since, caption, sound)
+
+
+STORY_WORDS = [["Eu", 0.1], ["pus", 0.4], ["um", 0.7], ["guarda-chuva.", 0.9], ["A", 1.5], ["gata", 1.7], ["subiu", 2.0], ["na", 2.3], ["cortina.", 2.5]]  # noqa: E501  # fmt: skip
+
+
+def test_the_guess_is_heard_first_then_the_best_line_then_everything(world, visit, hung):
+    rid = hung(Kind.MISS)
+    guess = {"words": [["Para", 0.0], ["gelar", 0.3], ["a", 0.5], ["chuva.", 0.6]], "end": 1.0}
+    story = {
+        "words": STORY_WORDS,
+        "end": 3.0,
+        "best": [1.42, 3.0],
+        "cues": [[1.7, "picture"], [2.5, "nothing"]],
+    }
+    speak(world, rid, (guess, tone(1)), (story, tone(3)))
+    nara = visit("nara")
+    playwright.expect(nara.locator("#status")).to_have_text("As vozes chegaram. Toque numa bola para ouvir.")
+    nara.click("#hanging .is-miss button")
+    nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
+    said, listen = nara.locator("#said"), nara.locator("#listen")
+    playwright.expect(listen).to_have_text("Ouvir")
+    before, at = nara.locator("#globe").screenshot(), listen.bounding_box()
+    listen.click()
+    playwright.expect(said).to_contain_text("O palpite de Teo")
+    playwright.expect(said.locator(".said").last).to_have_text("chuva.")
+    playwright.expect(listen).to_have_text("Parar")
+    playwright.expect(said).to_contain_text("O que aconteceu, por Nara")
+    playwright.expect(said).to_contain_text("A gata subiu na cortina.")
+    playwright.expect(said).not_to_contain_text("guarda-chuva")
+    assert listen.bounding_box()["y"] == at["y"], "the button stays under the finger"
+    box = said.bounding_box()
+    assert box["y"] + box["height"] <= PHONE["height"], "what is said is on the first screen"
+    playwright.expect(said.locator(".said").last).to_have_text("gata")
+    nara.wait_for_timeout(250)
+    assert nara.locator("#globe").screenshot() != before, "what is said lights up"
+    playwright.expect(listen).to_have_text("Ouvir a história inteira")
+    listen.click()
+    playwright.expect(said).to_contain_text("Eu pus um guarda-chuva.")
+    listen.click()
+    playwright.expect(listen).to_have_text("Ouvir a história inteira")
+    nara.click("#ornament [data-close]")
+    nara.click("#hanging .is-miss button")
+    playwright.expect(listen).to_have_text("Ouvir")
+    playwright.expect(said).to_be_hidden()
+
+
+def test_what_was_written_is_read(world, visit, hung):
+    rid = hung(Kind.PHOTO)
+    speak(world, rid, ({"text": "Para gelar"}, None), ({"text": "A gata tinha medo do guarda-chuva."}, None))
+    teo = visit("teo")
+    teo.click("#hanging .is-photo button")
+    playwright.expect(teo.locator("#listen")).to_have_text("Ler o que aconteceu")
+    teo.click("#listen")
+    playwright.expect(teo.locator("#said")).to_contain_text("Para gelar")
+    playwright.expect(teo.locator("#said")).to_contain_text("O que aconteceu, por Nara")
+    playwright.expect(teo.locator("#said")).to_contain_text("A gata tinha medo")
+    playwright.expect(teo.locator("#listen")).to_have_text("Ler o que aconteceu")
+
+
+def test_a_recording_made_here_can_start_in_the_middle(world, visit, hung):
+    """What a browser records has no index, and the best line starts in the middle of it."""
+    rid = hung(Kind.MISS)
+    nara = visit("nara")
+    recorded = nara.evaluate(
+        """async () => {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const recorder = new MediaRecorder(stream), parts = [];
+          recorder.ondataavailable = (event) => parts.push(event.data);
+          const done = new Promise((resolve) => (recorder.onstop = resolve));
+          recorder.start();
+          await new Promise((resolve) => setTimeout(resolve, 3200));
+          recorder.stop();
+          await done;
+          return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+        }"""
+    )
+    story = {"words": STORY_WORDS, "end": 3.0, "best": [1.42, 3.0], "cues": []}
+    speak(world, rid, ({"text": "Gelo"}, None), (story, bytes(recorded)))
+    nara.reload()
+    nara.click("#hanging .is-miss button")
+    nara.click("#listen")
+    said = nara.locator("#said")
+    playwright.expect(said).to_contain_text("A gata subiu na cortina.")
+    started = time.monotonic()
+    playwright.expect(nara.locator("#listen")).to_have_text("Ouvir a história inteira")
+    assert time.monotonic() - started < 2.5, "it started from the beginning"
+
+
+def test_a_candle_still_asks_for_a_call_first(world, visit, hung):
+    rid = hung(Kind.CANDLE)
+    world.window.give_voice(rid, Spoken.STORY, now(), {"text": "Senti sua falta."}, None)
+    nara = visit("nara")
+    nara.click("#hanging .is-candle button")
+    playwright.expect(nara.locator("#listen")).to_have_class("quiet")
+    playwright.expect(nara.locator("#call")).to_have_class("main")
+    nara.click("#listen")
+    playwright.expect(nara.locator("#said")).to_contain_text("Senti sua falta.")
 
 
 def test_turning_the_tree_over_an_ornament_does_not_open_it(visit, hung):

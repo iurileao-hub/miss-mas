@@ -1,5 +1,6 @@
 """The workshop's only way to the window: the handoff service."""
 
+import json
 import time
 from datetime import datetime
 from uuid import UUID
@@ -38,6 +39,20 @@ class Window:
             f"/rounds/{round_id}/ornament",
             data={"kind": kind, "visible_from": visible_from.isoformat()},
             files={"scene": ("scene.glb", scene), "cover": ("cover.webp", cover)},
+        )
+
+    def give_voice(
+        self, round_id: UUID, role: Spoken, visible_from: datetime, caption: dict, sound: bytes | None
+    ) -> None:
+        self._ask(
+            "POST",
+            f"/rounds/{round_id}/voices",
+            data={
+                "role": role,
+                "visible_from": visible_from.isoformat(),
+                "caption": json.dumps(caption, ensure_ascii=False),
+            },
+            files={"recording": sound} if sound else None,
         )
 
     def ask_again(self, round_id: UUID, what: Spoken) -> None:

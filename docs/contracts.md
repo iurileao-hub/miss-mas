@@ -66,7 +66,7 @@ Internal service. Only a Sprite with the `workshop` label can reach it.
 | `GET /rounds/{id}/files/{role}` | One file. The role is a fixed word, never a path |
 | `POST /rounds/{id}/ornament` | Delivers `kind`, `scene.glb`, `cover.webp`, `visible_from`. Sending it twice is safe |
 | `POST /rounds/{id}/resend` | Asks for `story` or `guess` again |
-| `POST /rounds/{id}/voices` | Delivers the recordings, with `visible_from` set to opening day |
+| `POST /rounds/{id}/voices` | Delivers one recording and its caption, with `visible_from` set to opening day, or to the ornament's morning if that is later |
 
 When an ornament is accepted, the window deletes that round's uploads.
 
@@ -114,6 +114,12 @@ plays instead.
 {"guess": {"words": [["Acho", 0.4]], "end": 4.85},
  "story": {"words": [["Ah", 0.0]], "end": 14.86, "best": [8.56, 14.86], "cues": [[5.36, "goats"]]}}
 ```
+`words` and `end` come with every recording. `best` is missing when the reader's line is not a literal quote, and `cues` name
+nodes of `scene.glb`. Something written has only `{"text": "..."}`, and a recording nobody could transcribe has no words.
+
+The page plays the guess, then the best line, and offers the whole story with one more tap. Each thing lights up for 1.6
+seconds when it is said. A candle gets the story without the guess, which was made by someone who did not know it would hurt.
+
 Only start times are used. Measured on one synthetic recording in Portuguese: after 4 of 5 pauses the next word started
 within 0.06 s of the real sound, and after the other within 0.25 s. End times were off by more.
 

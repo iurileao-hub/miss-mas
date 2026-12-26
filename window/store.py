@@ -329,9 +329,11 @@ class Store:
     def ornaments(self) -> list[sqlite3.Row]:
         with self.read() as db:
             return db.execute(
-                "SELECT ornament.*, round.storyteller_id, round.guesser_id, round.question FROM ornament "
-                "JOIN round ON round.id = round_id WHERE visible_from <= ? ORDER BY visible_from, round_id",
-                (stamp(now()),),
+                "SELECT ornament.*, round.storyteller_id, round.guesser_id, round.question, "
+                "EXISTS (SELECT 1 FROM voice WHERE voice.round_id = ornament.round_id AND "
+                "voice.visible_from <= :now) AS speaks FROM ornament JOIN round ON round.id = round_id "
+                "WHERE visible_from <= :now ORDER BY visible_from, round_id",
+                {"now": stamp(now())},
             ).fetchall()
 
     def ornament_file(self, round_id: UUID, column: str) -> Path | None:

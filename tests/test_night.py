@@ -10,13 +10,14 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from shared.contracts import Kind, Role
-from tests.conftest import PAIR, VOICE, photo
+from shared.contracts import Kind, Role, now
+from tests.conftest import PAIR, STORY, VOICE, photo
 from workshop import elf, studio
 from workshop.brief import MODEL, Brief, Look
 from workshop.listen import Unclear, listen
 from workshop.night import Outside, night
 from workshop.photo_globe import photo_globe
+from workshop.voices import caption
 
 GLOBE = photo_globe(None)
 BRIEF = {
@@ -268,3 +269,78 @@ def test_s3_an_armed_elf_stops_the_night_before_it_starts(world, others, tmp_pat
     with pytest.raises(elf.Armed):
         night(world.window, PAIR, tmp_path, others.outside)
     assert state(world) == ["ready"], "nothing left the window"
+
+
+HEARD = {
+    "text": "Ah! The umbrella: the cat was afraid of it. Then - it snowed.",
+    "words": [
+        ["Ah!", 0.0], ["The", 0.5], ["umbrella:", 0.7], ["the", 1.4], ["cat", 1.6], ["was", 1.9],
+        ["afraid", 2.1], ["of", 2.5], ["it.", 2.7], ["Then", 3.6], ["-", 3.8], ["it", 4.0], ["snowed.", 4.2],
+    ],
+    "end": 5.0,
+}  # fmt: skip
+
+
+def test_the_time_of_a_cue_comes_from_the_recording():
+    cast = [{"part": "umbrella", "said": ["Umbrella", "it"]}, {"part": "dragon", "said": ["dragon", ""]}]
+    found = caption(HEARD, Brief(**BRIEF | {"cast": cast}))
+    assert found["cues"] == [[0.7, "umbrella"], [2.7, "umbrella"], [4.0, "umbrella"]]
+    assert found["best"] == [1.32, 3.52]
+    assert caption(HEARD, Brief(**BRIEF | {"best_line": "it snowed"}))["best"] == [3.92, 5.0]
+    assert "best" not in caption(HEARD, Brief(**BRIEF | {"best_line": "the cat was a dragon"}))
+    assert caption(HEARD) == {"words": HEARD["words"], "end": 5.0}, "a guess has no cues"
+    assert caption({"text": "A cake"}) == {"text": "A cake"}
+
+
+def eve(days: int = 0):
+    """The pair, with an opening day on the next morning, or later."""
+    return PAIR.model_copy(update={"opening_day": PAIR.next_morning(now()).date() + timedelta(days=days)})
+
+
+def spoken(world) -> dict:
+    with world.store.read() as db:
+        return {row["role"]: json.loads(row["caption"]) for row in db.execute("SELECT * FROM voice")}
+
+
+def test_the_voices_go_back_on_the_eve_and_only_then(world, others, tmp_path):
+    rid = ready(world, voice=True)
+    assert night(world.window, eve(days=1), tmp_path, others.outside) == 0
+    assert spoken(world) == {} and not (tmp_path / rid / "spoken").exists()
+
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert spoken(world) == {
+        "guess": {"words": [["Um", 0.4], ["bolo", 0.81]], "end": 1.5},
+        "story": {"text": STORY},
+    }
+    assert len(others.heard) == 1, "nothing is transcribed twice"
+
+    teo = world.browser("teo")
+    address = f"/api/ornaments/{rid}/voices"
+    assert teo.get("/api/tree").json()["ornaments"] == [] and teo.get(address).status_code == 404
+    world.clock.ahead = timedelta(days=1)
+    [ornament] = teo.get("/api/tree").json()["ornaments"]
+    assert ornament["voices"] == address and teo.get(f"{address}/guess").content == VOICE
+
+
+def test_a_guess_is_not_played_next_to_a_story_that_hurts(world, others, tmp_path):
+    others.brief["tone"] = "hurts"
+    ready(world)
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert set(spoken(world)) == {"story"}
+
+
+def test_a_photo_globe_speaks_too(world, others, tmp_path):
+    others.stop = "refusal"
+    ready(world, voice=True)
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert spoken(world)["guess"]["words"] and "text" in spoken(world)["story"]
+
+
+def test_a_voice_that_fails_goes_back_on_the_next_night(world, others, tmp_path, monkeypatch):
+    rid = ready(world)
+    with monkeypatch.context() as broken:
+        broken.setattr("workshop.night.caption", lambda *_: 1 / 0)
+        assert night(world.window, eve(), tmp_path, others.outside) == 1
+    assert not (tmp_path / rid / "spoken").exists()
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert set(spoken(world)) == {"guess", "story"}

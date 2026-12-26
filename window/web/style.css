@@ -121,3 +121,12 @@ figcaption { font-size: 22px; font-weight: 600; text-wrap: balance; }
 .globe img { border-radius: 50%; background: #26406f; scale: 0.78; }
 .globe:has(canvas[data-ready]) img { visibility: hidden; }
 #ornament-question { font: 600 23px/1.25 Fraunces, Georgia, serif; margin-bottom: 18px; text-wrap: balance; }
+/* The button stays where it was tapped, and what is being said goes under it, all on the first screen of a phone. */
+#ornament.speaks .globe { width: min(84vw, 26em, 44dvh); }
+#listen { width: 100%; margin-bottom: 12px; }
+#said { height: 6.6em; overflow-y: auto; margin-bottom: 8px; line-height: 1.4; }
+#said.written { height: auto; max-height: 11em; }
+#said strong { display: block; font-size: 16px; color: #f3cf85; }
+#said p { font-size: 20px; text-wrap: balance; }
+#said span { opacity: 0.6; }
+#said .said { opacity: 1; }
