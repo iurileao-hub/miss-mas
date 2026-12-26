@@ -31,6 +31,8 @@ packages = ["shared", "window", "workshop"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["real_gitleaks: runs the real gitleaks"]
+filterwarnings = ["ignore:Using `httpx` with"]
 pythonpath = ["."]
 
 [tool.ruff]

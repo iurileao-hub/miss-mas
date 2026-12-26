@@ -11,7 +11,14 @@ pytestmark = pytest.mark.skipif(not shutil.which("gitleaks"), reason="needs gitl
 
 
 @pytest.fixture
-def repo(tmp_path):
+def repo(tmp_path, monkeypatch, request):
+    if "real_gitleaks" not in request.keywords:
+        # gitleaks is slow to start, and only one test is about what it finds.
+        (tmp_path / "bin").mkdir()
+        (tmp_path / "bin" / "gitleaks").write_text("#!/bin/sh\n")
+        (tmp_path / "bin" / "gitleaks").chmod(0o755)
+        monkeypatch.setenv("PATH", str(tmp_path / "bin"), prepend=":")
+
     def run(*args, ok=None):
         done = subprocess.run(["git", *args], cwd=tmp_path / "repo", capture_output=True, text=True)
         if ok is not None:
@@ -62,8 +69,8 @@ def test_private_words_in_the_message_and_in_file_names(repo):
     commit(repo, "joaquina teste.txt", b"x", ok=False)
 
 
+@pytest.mark.real_gitleaks
 def test_media_binaries_and_secrets_are_refused(repo):
-    commit(repo, "photo.JPG", b"x", ok=False)
     commit(repo, "photo.JPG", b"x", ok=False)
     (repo.folder / "photo.JPG").unlink()
     commit(repo, "thing", b"a\0b", ok=False)
@@ -90,3 +97,14 @@ def test_push_looks_at_every_commit_not_only_the_last(repo, tmp_path):
     repo("add", "-A")
     repo("commit", "-m", "Removes the name", ok=True)
     assert "private word number 1" in repo("push", "origin", "main", ok=False)
+
+    # Another remote that already has it, a branch name and a tag message are no way around.
+    subprocess.run(["git", "init", "-q", "--bare", tmp_path / "private"], check=True)
+    repo("push", "--no-verify", str(tmp_path / "private"), "main", ok=True)
+    repo("update-ref", "refs/remotes/private/main", "main", ok=True)
+    assert "private word number 1" in repo("push", "origin", "main", ok=False)
+    repo("reset", "-q", "--hard", "HEAD~2", ok=True)
+    repo("push", "origin", "main:refs/heads/joaquina\u00a0teste", ok=False)
+    repo("tag", "-a", "v1", "-m", "For Joaquina Teste", ok=True)
+    repo("push", "origin", "v1", ok=False)
+    repo("push", "origin", "main", ok=True)

@@ -149,6 +149,11 @@ def test_limits_and_origin(world):
     evil = {"origin": "https://evil.test"}
     assert nara.post("/api/rounds", data={"question": "a", "text": "b"}, headers=evil).status_code == 403
     assert nara.post("/api/rounds", content=b"x", headers={"content-length": "99999999"}).status_code == 413
+    form = "application/x-www-form-urlencoded"
+    lying = {"content-length": "10", "transfer-encoding": "chunked", "content-type": form}
+    big = nara.post("/api/rounds", content=(b"x" * 1_000_000 for _ in range(17)), headers=lying)
+    assert big.status_code == 413
+    assert world.browser().post("/api/rounds", content=b"x" * 1000).status_code == 404
     for _ in range(ROUNDS_PER_DAY - 1):
         world.open_round()
     assert nara.post("/api/rounds", data={"question": "a", "text": "b"}).status_code == 429

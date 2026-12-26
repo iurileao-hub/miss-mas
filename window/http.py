@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from shared.contracts import MAX_PHOTO, MAX_QUESTION, MAX_TEXT, MAX_VOICE, Role, State, Strict, now
 from shared.pair import Pair
@@ -54,8 +55,33 @@ async def spoken_or_written(recording: UploadFile | None, text: str) -> Upload:
     raise BadUpload("voice_or_text")
 
 
+class BodyLimit:
+    """Counts what really arrives, because a header can say anything."""
+
+    def __init__(self, app, most: int):
+        self.app, self.most = app, most
+
+    async def __call__(self, scope, receive, send):
+        seen = 0
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > self.most:
+                raise HTTPException(413, "too_big")
+            return message
+
+        await self.app(scope, counted if scope["type"] == "http" else receive, send)
+
+
 def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
     app = FastAPI(openapi_url=None)
+    app.add_middleware(BodyLimit, most=MAX_BODY)
+
+    def visitor(request: Request):
+        token = request.cookies.get(COOKIE)
+        return store.person_by_link(token) if token else None
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -68,6 +94,9 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
                 response = JSONResponse({"detail": "length_required"}, 411)
             elif int(request.headers["content-length"]) > MAX_BODY:
                 response = JSONResponse({"detail": "too_big"}, 413)
+            elif not await run_in_threadpool(visitor, request):
+                # Asked here, before anything reads the body: a stranger has nothing to send.
+                response = JSONResponse({"detail": "not_found"}, 404)
         response = response or await call_next(request)
         response.headers.update(HEADERS)
         if request.url.path.startswith("/api/"):
@@ -87,10 +116,6 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
     @app.exception_handler(TooMany)
     async def too_many(_: Request, __: TooMany):
         return JSONResponse({"detail": "too_many"}, 429)
-
-    def visitor(request: Request):
-        token = request.cookies.get(COOKIE)
-        return store.person_by_link(token) if token else None
 
     def member(person: Annotated[object, Depends(visitor)]):
         if not person:

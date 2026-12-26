@@ -99,27 +99,25 @@ def push() -> None:
     """Looks at every file of every commit that leaves, not only at the last one."""
     words, reasons = private_words(), []
     for line in sys.stdin.read().splitlines():
-        _, new, _, _ = line.split()
+        local_ref, new, remote_ref, old = line.split()
+        reasons += problems(f"the name {remote_ref}", f"{local_ref}\n{remote_ref}".encode(), words)
         if set(new) == {"0"}:
             continue
-        for commit in git("rev-list", new, "--not", "--remotes").decode().split():
-            reasons += problems(
-                f"the message of {commit[:9]}",
-                git("log", "-1", "--format=%B%n%an%n%ae%n%cn%n%ce", commit),
-                words,
-            )
-            changed = git(
-                "diff-tree",
-                "--root",
-                "-r",
-                "-m",
-                "--no-commit-id",
-                "--name-only",
-                "--diff-filter=d",
-                "-z",
-                commit,
-            )
-            for name in names(changed):
+        thing = new
+        while git("cat-file", "-t", thing).strip() == b"tag":
+            tag = git("cat-file", "tag", thing)
+            reasons += problems(f"the tag {thing[:9]}", tag, words)
+            thing = tag.split(maxsplit=2)[1].decode()
+        # Only what this very destination already has is skipped. Other remotes may be private.
+        known = (
+            subprocess.run(["git", "cat-file", "-e", old], capture_output=True, check=False).returncode == 0
+        )
+        skip = [f"^{old}"] if known and set(old) != {"0"} else []
+        for commit in git("rev-list", new, *skip).decode().split():
+            about = git("log", "-1", "--format=%B%n%an%n%ae%n%cn%n%ce", commit)
+            reasons += problems(f"the message of {commit[:9]}", about, words)
+            listing = ("--root", "-r", "-m", "--no-commit-id", "--name-only", "--diff-filter=d", "-z")
+            for name in names(git("diff-tree", *listing, commit)):
                 reasons += problems(name, git("show", f"{commit}:{name}"), words)
     finish(reasons, "git")
 

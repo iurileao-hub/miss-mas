@@ -8,7 +8,7 @@ import sys
 # ruff: noqa: E501
 # Runs inside a Sprite. Each way out must bring back something that only the outside could have said.
 WAYS_OUT = '''
-import json, socket, ssl, struct, sys, urllib.request, urllib.error
+import json, socket, ssl, struct, sys, time, urllib.request, urllib.error
 
 def https(url):
     return urllib.request.urlopen(url, timeout=6).status == 200
@@ -42,12 +42,21 @@ def ntp():
         return len(line.recv(100)) >= 48
 
 def status(url, data=None):
-    try:
-        return urllib.request.urlopen(urllib.request.Request(url, data), timeout=15).status
-    except urllib.error.HTTPError as error:
-        return error.code
-    except Exception as error:
-        return type(error).__name__
+    # Box signs in again after an hour without use, and the gateway fails for some seconds meanwhile.
+    for wait in (0, 10, 20):
+        time.sleep(wait)
+        try:
+            request = urllib.request.Request(url, data, {"anthropic-version": "2023-06-01"})
+            return urllib.request.urlopen(request, timeout=15).status
+        except urllib.error.HTTPError as error:
+            seen = error.code
+            if seen < 500:
+                return seen
+        except ConnectionResetError as error:
+            return type(error).__name__
+        except Exception as error:
+            seen = type(error).__name__
+    return seen
 
 def works(way):
     try:
