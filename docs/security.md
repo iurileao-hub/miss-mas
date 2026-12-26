@@ -35,10 +35,12 @@ owner could listen to a story before opening day. Between two people who trust e
 ### Connectors are also exits
 Blocking the internet does not close the connectors, and some of them can send data to any address: Deepgram accepts a
 `callback` URL, Claude has web tools, and Box takes any file. The connector allowlist filters by path, so it cannot tell a
-normal transcription from one with a `callback`. We close this in three places:
+normal transcription from one with a `callback`. We close this in two places:
 1. Only our own code calls Deepgram and Box, with a fixed set of parameters.
-2. The elf cannot reach the gateway by itself, because it has no shell.
-3. Web tools are switched off in the Anthropic Console.
+2. The elf cannot reach the gateway by itself, because it has no shell, and the night refuses to start if someone gives it
+   a web tool.
+
+Turning web tools off in the Anthropic Console adds a third layer. It is optional, and nothing above depends on it.
 
 ## In the browser
 ```

@@ -57,7 +57,7 @@ label, not a name prefix: a prefix that both Sprites share lets the window in. A
 |---|---|---|
 | Deepgram | Project key | Allow only `/v1/listen*`. The sample's synthetic voices are made once, elsewhere, with `/v2/speak` |
 | Box | Sign in with a Box account made only for this project | It reads and writes the whole account. The sign-in lapses after 60 days without use |
-| Anthropic | Key from a workspace made for this project ("Use a Claude API key instead") | Set a spend limit on the workspace. Turn web tools off in the Console. Not linked billing: there, requests run under Fly.io's organization and its data retention |
+| Anthropic | Key from a workspace made for this project ("Use a Claude API key instead") | Set a spend limit on the workspace. Turning web tools off in the Console is an optional extra. Not linked billing: there, requests run under Fly.io's organization and its data retention |
 
 ### 6. Run the checks
 All of S1 to S8 in [security.md](security.md). Stop here if one fails. Run S1 and S2 once with `--open` before step 3, to see
