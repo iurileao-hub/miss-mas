@@ -1,0 +1,108 @@
+# Product
+
+## The problem
+People who have known each other for years grow more certain about each other without becoming more
+accurate. If you already know, you do not ask. This is worse at a distance, where the small accidents of
+daily life that start real conversations are gone.
+
+**The bet:** being wrong about someone, in a way that makes both of you laugh, is a good reason to call.
+
+## Words we use
+| Word | Meaning |
+|---|---|
+| Pair | The two people who share one tree |
+| Round | One clue, one sealed story, one guess, one ornament |
+| Storyteller | Who opens the round |
+| Guesser | The other person |
+| Opening day | The day the voices are released. January 6 for a real pair |
+
+## One round
+1. **Open.** The storyteller sends a clue and the true story together, in one go. The clue is a photo, a
+   one-line question, or both. The story is a voice recording of up to 3 minutes, or text. It is sealed.
+2. **Wait.** A wrapped present hangs on the tree. It means "your turn to guess".
+3. **Guess.** The guesser sees only the clue and records or writes one guess. No second try.
+4. **Night.** The workshop makes the ornament.
+5. **Morning.** At 07:00 it is on the tree for both, at the same time.
+6. **Call.** The ornament has one button: call the other person. It gives no explanation.
+
+Either person can open a round at any time. The window suggests whoever did not open the last one.
+
+### On behalf of
+Each person normally uses their own link. When that is not possible, either one can open a round for the other by
+attaching a photo and a voice message received in a chat app, and is asked not to listen first. The story must be a
+recording: whoever pastes a written story has already read it, and can no longer guess.
+
+## Ornaments
+| Kind | When | What it looks like | Made by |
+|---|---|---|---|
+| Miss | The guess is wrong, or partly wrong | A snow globe with a scene that collides the guess with the truth | The elf, an AI agent |
+| Hit | The guess is essentially right | A ball of clear golden glass, with the object itself visible inside | The elf, and our gold glass |
+| Candle | The story or the guess touches something painful | A lit candle. No joke, no scene | Our code |
+| Photo globe | The elf failed | The clue inside a snow globe | Our code |
+
+Gold is what they already knew, shown as it is. The strange ones are what they found out.
+
+## Opening day
+From opening day on, every ornament can speak. The guess comes first, said with full conviction, and then the truth: a joke
+needs its setup before its punch line.
+
+1. **The guess**, whole, with captions.
+2. **The best line** of the story, about ten seconds in the storyteller's own voice.
+3. A button to hear the whole story.
+
+**The ornament listens.** While the storyteller speaks, each thing in the scene lights up and hops the moment it is named:
+the goats, then the mouthpiece, then the beret. The same scene that made no sense in December explains itself in January, in
+the voice of the person who was there.
+
+A written story is shown as text, and its things light up as the reader reaches them. The tree becomes a keepsake.
+
+## The box
+Every family has a box where the ornaments wait for next year. Here it is a folder in [Box](https://www.box.com). After
+an ornament is hung, its photo, voices, captions and 3D file are stored there. The folder belongs to the pair and
+outlives this app.
+
+## What each connector gives the pair
+| Connector | What it does for them |
+|---|---|
+| Deepgram | Understands what they say, in Portuguese or English, so nobody has to type. Knows when each word was said, which is what lets the ornament listen. Gives a synthetic voice to the invented pair of the sample tree, and to no one else |
+| Box | Keeps the ornaments and the voices after the season ends |
+| Anthropic | Reads the guess against the truth, builds the ornament, looks at it, and retouches it |
+
+## Screens
+1. **Tree.** Turns with a finger. Ornaments, wrapped presents, one main button: "Open a round" or "Guess".
+2. **Open a round.** Clue, story, send.
+3. **Guess.** The clue, one record button, send.
+4. **Ornament.** The 3D scene up close, the call button, and "take it down".
+5. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
+   an invented pair and opening day already passed. Its voices are synthetic, and the screen says so.
+
+## Rules for the interface
+- One main action per screen. Text at least 18 px, touch targets at least 48 px.
+- No account and no password. Each person has a private link.
+- Brazilian Portuguese and English, with a `PT | EN` switch visible on every screen. The phone remembers the choice. A
+  private link starts in that person's language, and the sample tree in the visitor's.
+- The switch changes the interface, never what people said or wrote.
+- It must work on a mid-range phone, on mobile data.
+
+## It will never
+- Show a score, a percentage, a streak or a ranking.
+- Explain an ornament before opening day.
+- Speak for one person to the other, or imitate anyone's voice. On a real tree, the only voices are theirs.
+- Send notifications. The two people tell each other.
+
+## Out of scope
+More than two people per tree, chat, video, accounts, editing a guess, printing.
+
+## Done means
+| # | Check |
+|---|---|
+| P1 | A round goes from open to ornament with no one touching a terminal |
+| P2 | The guesser cannot reach the sealed story through the interface or the API |
+| P3 | A person can open a round in at most four taps, not counting recording |
+| P4 | Each kind of ornament has been produced at least once from the sample material |
+| P5 | Someone who has never seen the project can say what it does after 30 seconds on the sample tree |
+| P6 | Before opening day, no screen and no API response carries a recording or a transcript |
+| P7 | The object inside a golden ball is recognizable on the tree, without opening it |
+| P8 | Every screen works in both languages, and switching loses nothing already recorded or typed |
+| P10 | On opening day, a thing lights up within a quarter of a second of being named, and nothing lights up for a word nobody said |
+| P9 | The Box folder alone is enough to see an ornament and hear its story |

@@ -1,0 +1,22 @@
+# real people and real runs
+pair.toml
+data/
+runs/
+keepsakes/
+*.db
+*.db-*
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.claude/settings.local.json
+.DS_Store

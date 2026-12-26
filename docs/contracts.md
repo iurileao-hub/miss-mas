@@ -1,0 +1,176 @@
+# Contracts
+
+The Pydantic models in `shared/` implement this page. If they disagree, fix one of them in the same commit.
+
+## Round states
+```
+            guess arrives         workshop takes it        ornament accepted
+  open ───────────────► ready ───────────────► making ───────────────► hung
+                          ▲                       │
+                          │ sent again            │ a recording was unclear
+                          └─────── resend ◄───────┘
+```
+- A round stays in `making` for at most 2 hours. After that it returns to `ready`.
+- `resend` says which recording could not be understood. The window asks that person to send it again.
+- After two failed nights the workshop delivers a photo globe, so no round is ever stuck.
+- "Taken down" is a mark on the ornament, not a state. Either person can take one down or put it back.
+
+## Data in the window (SQLite)
+| Table | Fields |
+|---|---|
+| `person` | `id`, `name`, `spoken_lang`, `link_hash`, `contact_url` |
+| `round` | `id`, `storyteller_id`, `guesser_id`, `state`, `resend_what`, `question`, `created_at`, `leased_until`, `attempts` |
+| `upload` | `round_id`, `role` (`clue`, `story`, `guess`), `path`, `mime`, `bytes`, `text` |
+| `ornament` | `round_id`, `kind`, `visible_from`, `taken_down`, `path_scene`, `path_cover` |
+| `voice` | `round_id`, `role`, `path`, `caption`, `visible_from` |
+
+Ids are random UUIDs. Times are stored in UTC. `spoken_lang` drives transcription and sets the interface's first language.
+The `PT | EN` switch is saved on the phone and never changes it.
+
+## Pair settings
+`pair.toml` lives outside the repository. `ops/pair.example.toml` shows its shape: the two names, languages and
+contact links, the timezone, the opening day, and up to 20 proper names that help transcription.
+
+## Commands
+| Command | Where | Does |
+|---|---|---|
+| `workshop` | Workshop | Runs one night |
+| `workshop --round <id> --from <step>` | Workshop | Repeats part of a round |
+| `window links rotate <person>` | Window | Replaces a private link and prints the new one once |
+
+## Public API (window, `http`)
+A person is identified by a cookie, set when they open their private link. Every write also checks the request's origin.
+
+| Request | Does | Notes |
+|---|---|---|
+| `GET /` | Sample tree | No cookie needed |
+| `GET /t/{token}` | Sets the cookie and opens the pair's tree | Changes nothing else, so link previews are harmless |
+| `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript |
+| `POST /api/rounds` | Opens a round | Clue and story in one request. With `on_behalf`, the story must be a recording |
+| `GET /api/rounds/{id}/clue` | The clue | Only the pair |
+| `POST /api/rounds/{id}/guess` | Records the guess | Only the guesser, only in `open`, only once |
+| `POST /api/rounds/{id}/resend` | Replaces the unclear recording | Only the person asked, only in `resend` |
+| `GET /ornaments/{id}/scene.glb`, `/cover.webp` | The ornament's files | `404` before `visible_from` |
+| `POST /api/ornaments/{id}/visibility` | Takes it down or puts it back | Either person |
+| `GET /api/ornaments/{id}/voices` | Recordings and captions | `404` before opening day |
+
+## Handoff API (window, `handoff`)
+Internal service. Only a Sprite with the `workshop` label can reach it.
+
+| Request | Does |
+|---|---|
+| `POST /lease` | Marks up to 3 `ready` rounds as `making` and returns their manifests |
+| `GET /rounds/{id}/files/{role}` | One file. The role is a fixed word, never a path |
+| `POST /rounds/{id}/ornament` | Delivers `kind`, `scene.glb`, `cover.webp`, `visible_from`. Sending it twice is safe |
+| `POST /rounds/{id}/resend` | Asks for `story` or `guess` again |
+| `POST /rounds/{id}/voices` | Delivers the recordings, with `visible_from` set to opening day |
+
+When an ornament is accepted, the window deletes that round's uploads.
+
+## Upload limits
+| What | Limit |
+|---|---|
+| Photo | JPEG, 5 MB. The phone shrinks it to 1600 px first, which also drops location data |
+| Voice | 3 minutes for a story, 1 minute for a guess, 10 MB |
+| Text | 2,000 characters. The question, 140 |
+| Per person | 5 rounds a day |
+| Per night | 3 ornaments. The rest wait for the next night |
+
+## Transcription
+`POST /v1/listen` through the Deepgram connector: `model=nova-3`, the storyteller's or guesser's language,
+`smart_format=true`, `utterances=true`, one `keyterm` for each proper name and each word of four letters or more in the clue, and `mip_opt_out=true`. Never `callback`.
+An empty transcript, or one with average confidence below 0.6, becomes `resend`. The 0.6 is a starting point, to be
+adjusted with real recordings.
+
+## Brief
+What the reader returns, as structured output:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `clue_object` | text | What the clue shows |
+| `guess` | text | The guess in one sentence |
+| `truth` | text | The truth in one sentence |
+| `distance` | `hit`, `near`, `miss` | How far apart they are |
+| `tone` | `play`, `tender`, `hurts` | How the material feels |
+| `scene` | text | What to build. On a miss, one image that joins the guess and the truth. On a hit, the object itself |
+| `avoid` | list | Details that must not appear: full names, illness, addresses |
+| `cast` | list of `part`, `said` | Up to 6 things from the story that the scene will show. `part` is one lowercase English word, or two joined by an underscore, never a space: three.js renames nodes that have spaces, and the lights would silently miss them; `said` holds the words the storyteller used for it, copied from the transcript |
+| `best_line` | text | The one sentence worth hearing first, copied word for word from the transcript |
+
+The kind is decided by code: `hurts` makes a candle; otherwise `hit` makes a golden ball; anything else is a miss. When
+the reader is unsure about the tone, it must choose `hurts`.
+
+## Cues
+The reader quotes words and never gives a time. Our code finds each quoted word in the transcript and takes its start time, so
+an invented word has no time and lights nothing. A `best_line` that is not a literal quote is dropped, and the whole story
+plays instead.
+
+```json
+{"guess": {"words": [["Acho", 0.4]], "end": 4.85},
+ "story": {"words": [["Ah", 0.0]], "end": 14.86, "best": [8.56, 14.86], "cues": [[5.36, "goats"]]}}
+```
+Only start times are used. Measured on one synthetic recording in Portuguese: after 4 of 5 pauses the next word started
+within 0.06 s of the real sound, and after the other within 0.25 s. End times were off by more.
+
+## Box folder
+One folder per round, `Miss-mas/<date>-<round id>/`, with `clue.jpg`, `question.txt`, the two recordings or texts,
+`captions.json`, `scene.glb` and `cover.webp`. Files that do not apply are left out.
+
+- Written only after the guess is in and the ornament has been delivered, so it can never spoil a guess.
+- A name conflict (`409`) means the file is already there, so sending twice is safe.
+- The connector cannot delete or share. The account's owner shares the folder with the other person in Box, by hand.
+
+## What the elf delivers
+One file, `scene.js`:
+
+```js
+export function buildScene(THREE) { /* ... */ return group }   // a THREE.Group
+```
+
+- Only the inside of the ornament. No glass, cap, snow, lights or camera.
+- Fits in a sphere of radius 0.8 centered on the origin, with the ground at y = -0.45.
+- `MeshStandardMaterial`, `MeshPhysicalMaterial` without transmission, or `MeshBasicMaterial`. No custom shaders.
+- No imports, requests, timers or readable words.
+- Each thing in the brief's `cast` is its own direct child of the group, with that exact `name`, so it can light up and hop
+  alone. Everything else goes in one child named `rest`. Meshes are merged inside a part, never across parts.
+- Recognizable at 120 px, through the glass. For a hit, that means through gold: the elf's pictures include it.
+- A small world with a ground, not a lone character. Someone should find a second joke on the second look.
+
+### Limits on the exported file
+| Measure | Limit | Measured on three test scenes |
+|---|---|---|
+| File size | 1 MB | 42 KB, 64 KB, 3.5 MB |
+| Triangles | 25,000 | 1.1k, 1.8k, 41.6k |
+| Meshes | 60 | |
+| Textures | 4, up to 512 px, embedded | |
+| Export time | 20 s | |
+
+The first three test scenes had no limits, and the heaviest was the best looking. With the limits in the brief, the next
+six stayed between 460 KB and 745 KB and looked better than any of the first. The inspector reports exact numbers, so the
+elf can trim instead of starting over.
+
+### Inspector
+It fails a file that breaks a limit, lacks a part of the cast, points to anything outside itself, uses a glTF extension not on our list, does not
+fit the sphere, raises an error while loading, or renders blank.
+
+It also measures how tall the bulk of the scene is, seen from the front. Below 0.85 the ornament does not fail, but the
+retouch is told to make the main subject bigger. In our test that took one scene from 0.80 to 0.93.
+
+## Models
+| Role | Model | Effort | Cap |
+|---|---|---|---|
+| Reader | `claude-opus-5-6` | medium | One call |
+| Elf, retouch included | `claude-sonnet-5-6` | high | US$ 4 and 20 minutes per ornament |
+| Last look | `claude-opus-5-6` | medium | One call |
+
+In a blind vote on two rounds, Sonnet 5.6 won one and Opus 5.6 won the other, both at medium effort. We then saw Sonnet at high
+effort on the same briefs, names showing, and chose it. Over three rounds, making and retouching one ornament took:
+
+| Elf | Time | Cost |
+|---|---|---|
+| Sonnet 5.6, high | 4 to 5 minutes | US$ 0.65 to 0.68 |
+| Sonnet 5.6, medium | 2 to 3 minutes | US$ 0.36 to 0.40 |
+| Opus 5.6, medium | 5 to 7 minutes | US$ 1.05 to 1.25 |
+
+If the elf refuses or runs out of time, the last version that passed inspection goes ahead. If there is none, the round
+gets a photo globe.
