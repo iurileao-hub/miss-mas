@@ -1,0 +1,17 @@
+# Copy this outside the repository, fill it in, and put it in the data folder of both Sprites.
+timezone = "America/Sao_Paulo"
+opening_day = 2027-01-06
+morning = 07:00:00        # when new ornaments appear
+names = ["Pipoca"]        # up to 20 proper names from your stories, to help transcription
+
+[[person]]
+id = "nara"
+name = "Nara"
+lang = "pt-BR"            # the language this person speaks
+contact_url = "https://example.com/call-nara"   # what the call button opens: a wa.me or tel: link
+
+[[person]]
+id = "teo"
+name = "Teo"
+lang = "pt-BR"
+contact_url = "https://example.com/call-teo"

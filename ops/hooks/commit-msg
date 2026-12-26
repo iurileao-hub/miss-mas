@@ -1,2 +1,2 @@
 #!/bin/sh
-exec python3 "$(git rev-parse --show-toplevel)/ops/hooks/check.py" "$1"
+exec python3 "$(git rev-parse --show-toplevel)/ops/hooks/check.py" message "$1"

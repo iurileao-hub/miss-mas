@@ -1,0 +1,41 @@
+"""The workshop's only way to the window: the handoff service."""
+
+import time
+from datetime import datetime
+from uuid import UUID
+
+import httpx
+
+from shared.contracts import Kind, Lease, Manifest, Role
+
+
+class Window:
+    def __init__(self, client: httpx.Client, pause: float = 2.0):
+        self.client, self.pause = client, pause
+
+    def _ask(self, method: str, path: str, **more) -> httpx.Response:
+        """The window may be asleep, and waking it can drop the first request."""
+        for attempt in range(4):
+            try:
+                answer = self.client.request(method, path, **more)
+                if answer.status_code < 500:
+                    return answer.raise_for_status()
+            except httpx.TransportError:
+                if attempt == 3:
+                    raise
+            time.sleep(self.pause * (attempt + 1))
+        return answer.raise_for_status()
+
+    def lease(self) -> list[Manifest]:
+        return Lease.model_validate(self._ask("POST", "/lease").json()).rounds
+
+    def file(self, round_id: UUID, role: Role) -> bytes:
+        return self._ask("GET", f"/rounds/{round_id}/files/{role}").content
+
+    def deliver(self, round_id: UUID, kind: Kind, visible_from: datetime, scene: bytes, cover: bytes) -> None:
+        self._ask(
+            "POST",
+            f"/rounds/{round_id}/ornament",
+            data={"kind": kind, "visible_from": visible_from.isoformat()},
+            files={"scene": ("scene.glb", scene), "cover": ("cover.webp", cover)},
+        )

@@ -1,0 +1,103 @@
+/* Gold belongs to one thing only: an ornament for a right guess. Nothing else here is golden. */
+:root {
+  --night: #17264a;
+  --dusk: #2d4a7c;
+  --snow: #eef3fb;
+  --ink: #14203c;
+  --pine: #1f5a45;
+  --cranberry: #b3263e;
+  --lamp: #ffb27d;
+  font: 18px/1.5 ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  min-height: 100dvh; display: flex; flex-direction: column; color: var(--snow);
+  background: linear-gradient(var(--night), var(--dusk) 30em, var(--snow) 30em);
+}
+button, input, textarea, .main { font: inherit; }
+button, .main, .quiet { min-height: 48px; border-radius: 14px; border: 0; padding: 10px 22px; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+
+header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; }
+h1 { font-size: 24px; letter-spacing: -0.01em; }
+h2 { font-size: 26px; line-height: 1.2; text-wrap: balance; }
+.languages button { min-width: 48px; padding: 0; background: none; color: inherit; }
+.languages [aria-pressed="true"] { background: var(--snow); color: var(--ink); font-weight: 700; }
+
+#tree { overflow: clip; position: relative; z-index: 0; flex: 1; display: flex; flex-direction: column; align-items: center; }
+.note { max-width: 34em; padding: 0 20px; text-align: center; }
+.scene { position: relative; flex: none; width: min(100vw, calc((100dvh - 230px) * 400 / 520)); aspect-ratio: 400 / 520; }
+.scene svg { width: 100%; height: 100%; display: block; }
+/* On a wide screen the hills continue past the drawing. */
+.scene::before { content: ""; position: absolute; left: -100vw; right: -100vw; top: 86%; bottom: 0; background: var(--snow); z-index: -1; }
+.hill { fill: var(--snow); } .hill.far { fill: #b9c9e2; }
+.wall { fill: #6d3b3a; } .roof { fill: var(--snow); } .pane { fill: #2b2438; }
+.house.lit .pane { fill: var(--lamp); filter: drop-shadow(0 0 9px var(--lamp)); }
+.trunk { fill: #4a2f22; } .star { fill: var(--snow); }
+.fir.low { fill: #17483a; } .fir.middle { fill: #1c5241; } .fir.top { fill: var(--pine); }
+.name { position: absolute; top: 83.5%; width: 24%; text-align: center; color: var(--ink); font-weight: 600; }
+#name-left { left: 2%; } #name-right { right: 2%; }
+
+#hanging { list-style: none; padding: 0; }
+#hanging li { position: absolute; width: 19%; aspect-ratio: 1; translate: -50% 0; }
+#hanging button, .globe {
+  width: 100%; height: 100%; padding: 0; border-radius: 50%; overflow: hidden; position: relative;
+  background: radial-gradient(circle at 50% 60%, #7f9fcf55, #dfeaf999 72%, #f5f9ff);
+  box-shadow: inset 0 0 0 2px #ffffffb0, 0 5px 12px #0b162f66;
+}
+#hanging button::after, .globe::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 30% 22%, #ffffffd8, #ffffff00 24%);
+}
+#hanging img, .globe img { width: 100%; height: 100%; display: block; }
+#hanging .is-hit button { box-shadow: inset 0 0 0 5px #e8c25a, 0 5px 12px #0b162f66; }
+#hanging .present button, #hanging .making button {
+  border-radius: 12px; overflow: visible; box-shadow: 0 5px 12px #0b162f66;
+  background: linear-gradient(90deg, transparent 42%, var(--snow) 42% 58%, transparent 58%), var(--cranberry);
+}
+#hanging .present button::after, #hanging .making button::after { display: none; }
+#hanging .making button { background: linear-gradient(90deg, transparent 42%, #ffffff90 42% 58%, transparent 58%), #7288ae; }
+#hanging .present.mine button { animation: nudge 5s 1s infinite; }
+@keyframes nudge { 0%, 88%, 100% { rotate: 0deg; } 91%, 97% { rotate: 5deg; } 94% { rotate: -5deg; } }
+@media (prefers-reduced-motion: reduce) { #hanging .present.mine button { animation: none; } }
+
+/* The snow goes on to the bottom of the screen, whatever its height. */
+.actions, .ground { width: 100%; flex: 1; background: var(--snow); }
+.actions { padding: 6px max(20px, 50% - 14em) 24px; display: grid; align-content: start; gap: 10px; color: var(--ink); text-align: center; }
+.main { background: var(--cranberry); color: #fff; font-weight: 700; display: grid; place-items: center; text-decoration: none; }
+.main:disabled { opacity: 0.55; }
+.quiet { background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+
+dialog {
+  width: min(100vw, 32em); max-width: none; max-height: 94dvh; margin: auto auto 0; border: 0; padding: 26px 22px;
+  border-radius: 26px 26px 0 0; background: var(--snow); color: var(--ink);
+}
+dialog::backdrop { background: #0b162fb0; }
+@media (min-width: 40em) { dialog { margin: auto; border-radius: 26px; } }
+form { display: grid; gap: 20px; }
+fieldset { border: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+legend { font-weight: 700; font-size: 20px; padding: 0 0 6px; }
+.hint { color: #43527a; }
+.line { display: grid; gap: 4px; }
+input[type="text"], textarea { width: 100%; min-height: 48px; padding: 10px 14px; border: 2px solid #8b9cc0; border-radius: 12px; background: #fff; color: inherit; }
+.check { display: flex; gap: 12px; align-items: center; min-height: 48px; }
+.check input { width: 26px; height: 26px; accent-color: var(--cranberry); flex: none; }
+.photo, .attach, summary { min-height: 48px; display: flex; align-items: center; gap: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.photo { border: 2px dashed #8b9cc0; border-radius: 14px; padding: 12px 18px; text-decoration: none; }
+.photo img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; margin-left: auto; }
+.photo input, .attach input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.photo:focus-within, .attach:focus-within { outline: 3px solid var(--cranberry); outline-offset: 3px; }
+.record { display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--ink); color: #fff; font-weight: 700; min-height: 64px; }
+.dot { width: 16px; height: 16px; border-radius: 50%; background: #ff5a6e; }
+.recording .dot { border-radius: 3px; }
+audio { width: 100%; }
+.error { color: #9c1730; font-weight: 700; }
+.buttons { display: grid; gap: 8px; }
+figure { display: grid; gap: 10px; }
+figure img { width: 100%; max-height: 46dvh; object-fit: contain; border-radius: 12px; }
+figcaption { font-size: 22px; font-weight: 600; text-wrap: balance; }
+#ornament { text-align: center; }
+#ornament .globe { width: min(78vw, 46dvh); height: auto; aspect-ratio: 1; margin: 0 auto 18px; background-color: #40649c; }
+#ornament-question { font-size: 20px; margin-bottom: 18px; }
