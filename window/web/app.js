@@ -51,6 +51,7 @@ function hang(thing, { kind, label, cover, waits = false, fresh = false }, actio
   if (cover) {
     const image = new Image();
     image.alt = "";
+    image.loading = "lazy"; // The 3D tree hides it, and then it is never fetched.
     image.src = cover;
     button.append(image);
   }

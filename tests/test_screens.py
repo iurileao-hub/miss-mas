@@ -43,7 +43,7 @@ def visit(world, chromium, request):
     base = f"http://localhost:{server.servers[0].sockets[0].getsockname()[1]}"
     problems, contexts = [], []
 
-    def open_page(person=None, locale="pt-BR", viewport=PHONE, motion="reduce", flat=False):
+    def open_page(person=None, locale="pt-BR", viewport=PHONE, motion="reduce", flat=False, asked=None):
         context = chromium.new_context(
             viewport=viewport, locale=locale, device_scale_factor=1, reduced_motion=motion
         )
@@ -53,6 +53,7 @@ def visit(world, chromium, request):
         page = context.new_page()
         page.set_default_timeout(15_000)  # There is no graphics card where this runs.
         page.on("console", lambda m: problems.append(m.text) if m.type == "error" and not flat else None)
+        page.on("request", lambda r: asked.append(r.url) if asked is not None else None)
         page.on("pageerror", lambda e: problems.append(str(e)))
         page.goto(base + (f"/t/{world.links[person]}" if person else "/"))
         playwright.expect(page.locator("#act-tell span" if person else "#note")).not_to_be_empty()
@@ -168,8 +169,9 @@ def hung(world):
 
 def test_a_new_ornament_stands_out_until_it_is_opened(visit, hung):
     rid = hung(Kind.PHOTO)
-    nara = visit("nara", motion="no-preference")
+    nara = visit("nara", asked=(asked := []), motion="no-preference")
     nara.click("#hanging .new button", force=True)  # The tree sways, so it is never still.
+    assert sum("cover" in url for url in asked) <= 2  # Once for the tree and once up close.
     assert nara.inner_text("#call") == "Ligar para Teo"
     nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
     nara.click("#ornament [data-close]")
