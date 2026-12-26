@@ -1,7 +1,8 @@
 # Operations
 
-Written against `flyctl` 0.5.40 and Sprites 2. Steps 1, 3 and 4 and the nightly schedule were tried on throwaway Sprites. The
-rest has not been run yet. `ORG` is your Fly.io organization.
+Written against `flyctl` 0.5.40 and Sprites 2. Steps 1 to 7 were run on December 26, except the
+checks that wait for the elf. `ORG` is your Fly.io
+organization. The window is called `miss-mas` because its name is part of the public address, and cannot change later.
 
 ## Order matters
 Install with the internet open, take a clean checkpoint, lock the network, and only then grant access and add material.
@@ -9,31 +10,37 @@ The first network rule restarts the Sprite.
 
 ### 1. Create
 ```bash
-fly sprites create -o "$ORG" window   --label window   --max-cpus 2 --max-ram-gb 2 --skip-console
-fly sprites create -o "$ORG" workshop --label workshop --max-cpus 4 --max-ram-gb 8 --skip-console
-fly sprites spend-limit set -o "$ORG" window 5
-fly sprites spend-limit set -o "$ORG" workshop 10
+fly sprites create -o "$ORG" miss-mas          --label window    --max-cpus 2 --max-ram-gb 2 --skip-console
+fly sprites create -o "$ORG" miss-mas-workshop --label workshop --max-cpus 4 --max-ram-gb 8 --skip-console
+fly sprites spend-limit set -o "$ORG" miss-mas 5
+fly sprites spend-limit set -o "$ORG" miss-mas-workshop 10
 ```
 
 ### 2. Install and save a clean state
-Copy the code and install the dependencies. Sprites are x86-64 and come with Python, `uv` and Claude Code.
+The first command copies the committed code and installs it. It is also how the code is updated later.
+```bash
+ops/deploy.sh "$ORG" miss-mas miss-mas-workshop
+```
 The workshop also needs a headless Chromium, which takes about half a minute:
 ```bash
 uv run playwright install --with-deps chromium-headless-shell
 ```
-Register the window's two services:
+Put `pair.toml` in `/home/sprite/data` on both, starting from `ops/pair.example.toml`. Then the window's two services:
 ```bash
-fly sprites services register --help   # http on 8080, handoff on 9090
-fly sprites checkpoint create -o "$ORG" -s window   --comment "clean install"
-fly sprites checkpoint create -o "$ORG" -s workshop --comment "clean install"
+for s in http:8080 handoff:9090; do
+  fly sprites services register -o "$ORG" -s miss-mas "${s%:*}" --port "${s#*:}" --cwd /home/sprite/app \
+    -e MISS_MAS_HOME=/home/sprite/data -- /home/sprite/app/.venv/bin/window "${s%:*}"
+done
+fly sprites checkpoint create -o "$ORG" -s miss-mas          --comment "clean install"
+fly sprites checkpoint create -o "$ORG" -s miss-mas-workshop --comment "clean install"
 ```
 These are the only checkpoints. Never take one after real material arrives.
 
 ### 3. Lock the network
 `ops/policy-closed.json` is `{"rules":[{"domain":"*","action":"deny"}]}`.
 ```bash
-fly sprites network-policy set -o "$ORG" -s window   --file ops/policy-closed.json --yes
-fly sprites network-policy set -o "$ORG" -s workshop --file ops/policy-closed.json --yes
+fly sprites network-policy set -o "$ORG" -s miss-mas          --file ops/policy-closed.json --yes
+fly sprites network-policy set -o "$ORG" -s miss-mas-workshop --file ops/policy-closed.json --yes
 ```
 
 ### 4. Let the workshop reach the window
@@ -55,26 +62,33 @@ label, not a name prefix: a prefix that both Sprites share lets the window in. A
 | Anthropic | Key from a workspace made for this project ("Use a Claude API key instead") | Set a spend limit on the workspace. Turn web tools off in the Console. Not linked billing: there, requests run under Fly.io's organization and its data retention |
 
 ### 6. Run the checks
-All of S1 to S8 in [security.md](security.md). Stop here if one fails.
+All of S1 to S8 in [security.md](security.md). Stop here if one fails. Run S1 and S2 once with `--open` before step 3, to see
+the probes notice the open network.
+```bash
+uv run ops/checks/s1.py --org "$ORG" --window miss-mas --workshop miss-mas-workshop
+```
 
 ### 7. Open the window and start the nights
 ```bash
-fly sprites config update -o "$ORG" window --url-auth public
-fly sprites automations create -o "$ORG" workshop night \
+fly sprites config update -o "$ORG" miss-mas --url-auth public
+fly sprites automations create -o "$ORG" miss-mas-workshop night \
   --cron '0 22 * * *' --timezone America/Sao_Paulo --exec --after sleep_if_woken --timeout 2h --paused \
-  -- /bin/sh -c 'cd /home/sprite/app && uv run --offline workshop'
-fly sprites automations run -o "$ORG" workshop night
-fly sprites automations resume -o "$ORG" workshop night
+  -- /bin/sh -c 'cd /home/sprite/app && MISS_MAS_HOME=/home/sprite/data \
+    MISS_MAS_HANDOFF=http://handoff--miss-mas--default.sprite.internal .venv/bin/workshop'
+fly sprites automations run -o "$ORG" miss-mas-workshop night
+fly sprites automations resume -o "$ORG" miss-mas-workshop night
 ```
-Without `--timeout`, a run is cancelled after five minutes.
+Without `--timeout`, a run is cancelled after five minutes. Box signs in again after an hour without use, and the gateway answers
+`500` for some seconds meanwhile, so the first call of every night to Box has to be repeated.
 
 ## Every day
 | Need | Do |
 |---|---|
-| See what last night did | `fly sprites automations get -o "$ORG" workshop night`, then the run's log |
-| Make an ornament now | `fly sprites automations run -o "$ORG" workshop night` |
+| See what last night did | `fly sprites automations get -o "$ORG" miss-mas-workshop night`, then the run's log |
+| Make an ornament now | `fly sprites automations run -o "$ORG" miss-mas-workshop night` |
+| Give out the links the first time | `window init`, inside the window |
 | Replace a leaked link | `window links rotate <person>` |
-| Update the code | Copy it in. If dependencies changed, open the network, install, and lock it again |
+| Update the code | Commit, then `ops/deploy.sh`. If `uv.lock` changed, open the network first, and lock it again after |
 
 ## Taking it down
 Check that every round is in Box, destroy both Sprites, delete the grant and the connectors, and revoke the keys at each

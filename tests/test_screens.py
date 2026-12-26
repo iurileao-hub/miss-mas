@@ -1,0 +1,207 @@
+"""The screens, in a real browser with a pretend microphone. Skipped where there is no Playwright.
+
+With SHOTS=folder, each test also leaves a picture there.
+"""
+
+import os
+import threading
+import time
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from shared.contracts import Kind, now
+from tests.conftest import photo
+from workshop.photo_globe import photo_globe
+
+playwright = pytest.importorskip("playwright.sync_api")
+import uvicorn  # noqa: E402
+
+# What is left of an ordinary phone between the bars of its browser.
+PHONE = {"width": 390, "height": 664}
+MICROPHONE = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
+
+
+@pytest.fixture(scope="module")
+def chromium():
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(args=MICROPHONE)
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def visit(world, chromium, request):
+    server = uvicorn.Server(uvicorn.Config(world.public, port=0, log_level="error", access_log=False))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.02)
+    base = f"http://localhost:{server.servers[0].sockets[0].getsockname()[1]}"
+    problems, contexts = [], []
+
+    def open_page(person=None, locale="pt-BR", viewport=PHONE):
+        context = chromium.new_context(viewport=viewport, locale=locale, device_scale_factor=2)
+        contexts.append(context)
+        page = context.new_page()
+        page.set_default_timeout(5000)
+        page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        page.goto(base + (f"/t/{world.links[person]}" if person else "/"))
+        page.wait_for_function(
+            "document.querySelector('#name-left') && document.querySelector('#note').textContent"
+            if not person
+            else "document.querySelector('#act-tell span').textContent"
+        )
+        return page
+
+    yield open_page
+    if folder := os.environ.get("SHOTS"):
+        for i, context in enumerate(contexts):
+            context.pages[0].screenshot(path=Path(folder) / f"{request.node.name}-{i}.png")
+    for context in contexts:
+        context.close()
+    server.should_exit = True
+    assert problems == []
+
+
+def picture(tmp_path) -> Path:
+    path = tmp_path / "clue.jpg"
+    path.write_bytes(photo((1200, 1500)))
+    return path
+
+
+def test_both_can_tell_and_guess_on_the_same_day(world, visit, tmp_path):
+    world.open_round(question="O que tem dentro do piano?")
+    teo = visit("teo")
+    assert teo.locator("#act-guess").is_enabled() and teo.locator("#act-tell").is_enabled()
+
+    # Teo tells his own story first. The clue Nara left is still there, in the same place.
+    taps = 0
+    teo.click("#act-tell")
+    teo.set_input_files("#tell [name=photo]", picture(tmp_path))
+    taps += 2
+    teo.click("#tell .record")
+    teo.wait_for_timeout(1300)
+    teo.click("#tell [type=submit]")  # no need to stop the recording first
+    taps += 1
+    teo.wait_for_selector("#tell", state="hidden")
+    assert taps <= 4
+    assert "Nara já pode palpitar" in teo.inner_text("#status")
+    assert teo.locator("#act-guess").is_enabled()
+
+    teo.click("#act-guess")
+    teo.click("#guess .write")
+    teo.fill("#guess textarea", "Um ninho de passarinho")
+    teo.click("#guess [type=submit]")
+    teo.wait_for_selector("#guess", state="hidden")
+    playwright.expect(teo.locator("#act-guess")).to_be_disabled()
+
+    nara = visit("nara")
+    assert nara.locator("#act-guess").is_enabled() and nara.locator("#act-tell").is_enabled()
+    assert sorted(r["state"] for r in world.store.rounds()) == ["open", "ready"]
+    [voice] = world.store.files.glob("*/story-*")
+    assert voice.stat().st_size > 1000
+
+
+def test_changing_the_language_or_closing_loses_nothing(world, visit, tmp_path):
+    nara = visit("nara")
+    nara.click("#act-tell")
+    nara.set_input_files("#tell [name=photo]", picture(tmp_path))
+    nara.fill("#tell [name=question]", "Adivinha?")
+    nara.click("#tell .record")
+    nara.wait_for_timeout(1200)
+    nara.click("#tell .record")
+    nara.wait_for_selector("#tell audio", state="visible")
+    nara.click("#tell [data-close]")
+    playwright.expect(nara.locator("#act-tell")).to_contain_text("Continue")
+    nara.click("[data-lang=en]")
+    assert "Pick up" in nara.inner_text("#act-tell")
+    nara.click("#act-tell")
+    assert nara.input_value("#tell [name=question]") == "Adivinha?"
+    assert nara.is_visible("#tell audio") and nara.is_visible("#tell .photo img")
+    assert "What Teo hears only on January 6" in nara.inner_text("#tell")
+
+
+def test_sending_for_the_other_person_makes_it_my_turn(world, visit, tmp_path):
+    teo = visit("teo")
+    teo.click("#act-tell")
+    teo.click("#tell .check")
+    assert not teo.is_visible("#tell .write")
+    (tmp_path / "voice.ogg").write_bytes(b"OggS" + b"\0" * 500)
+    teo.fill("#tell [name=question]", "O que é isto na foto?")
+    teo.set_input_files("#tell .attach input", tmp_path / "voice.ogg")
+    teo.click("#tell [type=submit]")
+    teo.wait_for_selector("#tell", state="hidden")
+    assert "sua vez de palpitar" in teo.inner_text("#status")
+    assert teo.locator("#act-guess").is_enabled()
+
+
+def test_what_is_missing_is_said_before_anything_is_sent(world, visit):
+    nara = visit("nara")
+    nara.click("#act-tell")
+    nara.click("#tell [type=submit]")
+    assert "Falta a pista" in nara.inner_text("#tell .error")
+    nara.fill("#tell [name=question]", "Adivinha?")
+    nara.click("#tell [type=submit]")
+    assert "Falta gravar" in nara.inner_text("#tell .error")
+    assert world.store.rounds() == []
+
+
+def test_a_new_ornament_stands_out_until_it_is_opened(world, visit):
+    rid = world.open_round(question="Por que tem um guarda-chuva na geladeira?")
+    world.browser("teo").post(f"/api/rounds/{rid}/guess", data={"text": "Para gelar a chuva"})
+    [manifest] = world.window.lease()
+    world.window.deliver(manifest.round_id, Kind.PHOTO, now() - timedelta(minutes=1), *photo_globe(photo()))
+    nara = visit("nara")
+    nara.click("#hanging .new button")
+    assert nara.inner_text("#call") == "Ligar para Teo"
+    nara.click("#ornament [data-close]")
+    playwright.expect(nara.locator("#hanging .new")).to_have_count(0)
+    assert nara.locator("#hanging .is-photo").count() == 1
+
+
+BELOW = """() => [...document.querySelectorAll('.act:not([hidden])')]
+  .filter((e) => e.getBoundingClientRect().bottom > innerHeight).length"""
+
+
+def test_both_actions_fit_on_the_first_screen_in_every_state(world, visit):
+    nara = visit("nara")
+    assert nara.evaluate(BELOW) == 0
+    rid = world.open_round()
+    world.open_round()
+    for who in ("nara", "teo"):
+        assert visit(who).evaluate(BELOW) == 0, who
+    world.browser("teo").post(f"/api/rounds/{rid}/guess", data={"text": "A guess"})
+    assert visit("teo").evaluate(BELOW) == 0
+
+
+MEASURE = """() => {
+  const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 1;
+  const small = [...document.querySelectorAll('button, a, .photo, .attach, .check, input[type=text], textarea')]
+    .filter((e) => seen(e) && !e.closest('#hanging') && e.getBoundingClientRect().height < 47.5).map((e) => e.outerHTML.slice(0, 90));
+  const tiny = [...document.querySelectorAll('body *')]
+    .filter((e) => seen(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 18)
+    .map((e) => e.outerHTML.slice(0, 90));
+  return { small, tiny, wide: document.documentElement.scrollWidth - innerWidth };
+}"""  # noqa: E501
+
+
+@pytest.mark.parametrize("width", [320, 390, 1280])
+def test_text_and_targets_are_big_enough_everywhere(world, visit, width):
+    world.open_round(question="O que tem dentro do piano?")
+    page = visit("teo", viewport={"width": width, "height": 800})
+    for opened in (None, "#act-tell", "#act-guess"):
+        if opened:
+            page.click(opened)
+        assert page.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}, opened
+        if opened:
+            page.click("dialog[open] [data-close]")
+
+
+def test_a_stranger_sees_the_sample_tree_and_cannot_act(world, visit):
+    world.open_round(question="Private question")
+    page = visit(None, locale="en-US")
+    assert "invented" in page.inner_text("#note")
+    assert not page.locator(".act:visible").count()
+    assert "Private question" not in page.content()

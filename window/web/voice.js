@@ -11,11 +11,15 @@ export class Voice {
     this.label = fieldset.querySelector(".label");
     this.player = fieldset.querySelector("audio");
     this.file = fieldset.querySelector(".attach input");
-    this.writing = fieldset.querySelector("details");
+    this.writing = fieldset.querySelector(".write");
     this.text = fieldset.querySelector("textarea");
     this.recording = null;
     this.button.addEventListener("click", () => (this.recorder ? this.stop() : this.start()));
     this.file.addEventListener("change", () => this.file.files[0] && this.keep(this.file.files[0]));
+    this.writing.addEventListener("click", () => {
+      this.text.hidden = !this.text.hidden;
+      if (!this.text.hidden) this.text.focus();
+    });
     onLanguage(() => this.draw());
     this.draw();
   }
@@ -27,7 +31,10 @@ export class Voice {
 
   onlyRecordings(only) {
     this.writing.hidden = only;
-    if (only) this.text.value = "";
+    if (only) {
+      this.text.value = "";
+      this.text.hidden = true;
+    }
   }
 
   async start() {
@@ -64,9 +71,22 @@ export class Voice {
     if (this.recorder?.state === "recording") this.recorder.stop();
   }
 
+  /** Someone who taps Send while recording means "that's it". */
+  async finish() {
+    if (!this.recorder) return;
+    const ended = new Promise((done) => this.recorder.addEventListener("stop", () => setTimeout(done)));
+    this.stop();
+    await ended;
+  }
+
+  get empty() {
+    return !this.recording && !this.text.value.trim();
+  }
+
   keep(blob) {
     this.recording = blob;
     this.text.value = "";
+    this.text.hidden = true;
     if (this.player.src) URL.revokeObjectURL(this.player.src);
     this.player.src = URL.createObjectURL(blob);
     this.player.hidden = false;
@@ -84,6 +104,7 @@ export class Voice {
     this.stop();
     this.recording = null;
     this.text.value = "";
+    this.text.hidden = true;
     this.file.value = "";
     this.player.hidden = true;
     this.player.removeAttribute("src");

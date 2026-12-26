@@ -164,7 +164,6 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             "other": {"id": other["id"], "name": other["name"], "contact_url": other["contact_url"]},
             "opening_day": pair.opening_day.isoformat(),
             "opened": now() >= pair.opening(),
-            "suggested": other["id"] if rounds and rounds[-1]["storyteller_id"] == me["id"] else me["id"],
             "rounds": [view(row) for row in rounds if row["id"] not in shown],
             "ornaments": [
                 {

@@ -8,8 +8,8 @@ to guess. Overnight, a small AI workshop turns the gap between the guess and the
 
 The ornament never explains itself. To find out what it means, you have to call.
 
-> **Status:** design. Code starts on December 26, 2026, for the Fly.io
-> [Hack-mas](https://fly.io/hackmas/) hackathon.
+> **Status:** being built during the Fly.io [Hack-mas](https://fly.io/hackmas/), December 26, 2026 to January 1, 2027. A round
+> already goes from clue to ornament on its own, but every ornament is still a photo globe: the AI elf comes next.
 
 ## How it works
 ```

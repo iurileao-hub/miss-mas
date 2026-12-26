@@ -25,7 +25,8 @@ daily life that start real conversations are gone.
 5. **Morning.** At 07:00 it is on the tree for both, at the same time.
 6. **Call.** The ornament has one button: call the other person. It gives no explanation.
 
-Either person can open a round at any time. The window suggests whoever did not open the last one.
+Rounds do not take turns. On the same day, each person can tell a story and guess the other's, in any order, and several
+rounds can be open at once in both directions.
 
 ### On behalf of
 Each person normally uses their own link. When that is not possible, either one can open a round for the other by
@@ -69,15 +70,21 @@ outlives this app.
 | Anthropic | Reads the guess against the truth, builds the ornament, looks at it, and retouches it |
 
 ## Screens
-1. **Tree.** Turns with a finger. Ornaments, wrapped presents, one main button: "Open a round" or "Guess".
-2. **Open a round.** Clue, story, send.
+1. **Tree.** Turns with a finger. Ornaments and wrapped presents. Below it, always in the same place, the two things a person
+   can do: **Make my guess** and **Tell a story**. Each says how it stands: "Nara left you a clue", "Teo hasn't guessed yours
+   yet". Doing one never hides the other. A lit window means that somebody in that house is expected; both can be lit.
+2. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
 3. **Guess.** The clue, one record button, send.
 4. **Ornament.** The 3D scene up close, the call button, and "take it down".
 5. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
    an invented pair and opening day already passed. Its voices are synthetic, and the screen says so.
 
 ## Rules for the interface
-- One main action per screen. Text at least 18 px, touch targets at least 48 px.
+- Red marks what waits for this person, and nothing else asks for attention.
+- The words of the interface are the person's, not ours: it never says "round", "clue and story", or "workshop run".
+- Closing a screen halfway keeps what was recorded, typed or chosen, and the tree says so.
+- Both actions fit on the first screen of an ordinary phone, without scrolling.
+- Text at least 18 px, touch targets at least 48 px.
 - No account and no password. Each person has a private link.
 - Brazilian Portuguese and English, with a `PT | EN` switch visible on every screen. The phone remembers the choice. A
   private link starts in that person's language, and the sample tree in the visitor's.
@@ -98,7 +105,7 @@ More than two people per tree, chat, video, accounts, editing a guess, printing.
 |---|---|
 | P1 | A round goes from open to ornament with no one touching a terminal |
 | P2 | The guesser cannot reach the sealed story through the interface or the API |
-| P3 | A person can open a round in at most four taps, not counting recording |
+| P3 | A person can tell a story in at most four taps, not counting recording, with a clue from the other still waiting |
 | P4 | Each kind of ornament has been produced at least once from the sample material |
 | P5 | Someone who has never seen the project can say what it does after 30 seconds on the sample tree |
 | P6 | Before opening day, no screen and no API response carries a recording or a transcript |

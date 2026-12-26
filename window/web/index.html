@@ -20,11 +20,11 @@
 <main id="tree">
   <p class="note" id="note" hidden></p>
   <div class="scene">
-    <svg viewBox="0 0 400 520" aria-hidden="true">
-      <path class="hill far" d="M0 420 Q100 378 210 410 T400 396 V520 H0Z"/>
+    <svg viewBox="0 0 400 484" aria-hidden="true">
+      <path class="hill far" d="M0 440 Q90 388 210 414 T400 440Z"/>
       <g class="house" id="house-left"><path class="wall" d="M22 366h66v60H22z"/><path class="roof" d="M12 370l43-38 43 38z"/><path class="pane" d="M42 382h26v24H42z"/></g>
       <g class="house" id="house-right"><path class="wall" d="M312 366h66v60h-66z"/><path class="roof" d="M302 370l43-38 43 38z"/><path class="pane" d="M332 382h26v24h-26z"/></g>
-      <path class="hill" d="M0 446 Q130 408 250 438 T400 430 V520 H0Z"/>
+      <path class="hill" d="M0 446 Q130 408 250 438 T400 430 V484 H0Z"/>
       <path class="trunk" d="M188 430h24v44h-24z"/>
       <path class="fir low" d="M200 210 Q236 320 330 424 Q296 440 270 430 Q236 450 200 436 Q164 450 130 430 Q104 440 70 424 Q164 320 200 210Z"/>
       <path class="fir middle" d="M200 124 Q230 220 298 306 Q268 320 246 311 Q222 326 200 315 Q178 326 154 311 Q132 320 102 306 Q170 220 200 124Z"/>
@@ -37,27 +37,27 @@
   </div>
   <div class="actions">
     <p id="status" role="status"></p>
-    <button type="button" class="main" id="act" hidden></button>
-    <button type="button" class="quiet" id="act-open" data-t="open_round" hidden></button>
+    <button type="button" class="act" id="act-again" hidden><strong data-t="again"></strong><span></span></button>
+    <button type="button" class="act" id="act-guess"><strong data-t="guess"></strong><span></span></button>
+    <button type="button" class="act" id="act-tell"><strong data-t="tell"></strong><span></span></button>
   </div>
 </main>
 
-<dialog id="open" aria-labelledby="open-title">
+<dialog id="tell" aria-labelledby="tell-title">
   <form method="dialog">
-    <h2 id="open-title" data-t="open_title"></h2>
-    <label class="check" id="behalf-row"><input type="checkbox" name="on_behalf"><span data-t="on_behalf"></span></label>
-    <p class="hint" id="behalf-hint" data-t="on_behalf_hint" hidden></p>
+    <h2 id="tell-title"></h2>
     <fieldset>
-      <legend data-t="clue"></legend>
-      <label class="photo"><input type="file" name="photo" accept="image/*"><span data-t="add_photo"></span><img alt="" hidden></label>
+      <legend id="clue-legend"></legend>
+      <label class="photo"><input type="file" name="photo" accept="image/*"><span></span><img alt="" hidden></label>
       <label class="line"><span data-t="question"></span><input type="text" name="question" maxlength="140" autocomplete="off"></label>
     </fieldset>
-    <fieldset data-voice="story" data-seconds="180">
-      <legend data-t="story"></legend>
+    <fieldset data-voice data-seconds="180">
+      <legend id="story-legend"></legend>
       <p class="hint" id="story-hint"></p>
     </fieldset>
     <p class="error" role="alert" hidden></p>
-    <div class="buttons"><button type="submit" class="main" data-t="send"></button><button type="button" class="quiet" data-close data-t="cancel"></button></div>
+    <div class="buttons"><button type="submit" class="main" data-t="send"></button><button type="button" class="quiet" data-close data-t="close"></button></div>
+    <label class="check"><input type="checkbox" name="on_behalf"><span id="behalf"></span></label>
   </form>
 </dialog>
 
@@ -65,12 +65,12 @@
   <form method="dialog">
     <h2 id="guess-title"></h2>
     <figure><img id="clue-photo" alt=""><figcaption id="clue-question"></figcaption></figure>
-    <fieldset data-voice="guess" data-seconds="60">
+    <fieldset data-voice data-seconds="60">
       <legend id="guess-legend"></legend>
       <p class="hint" id="guess-hint"></p>
     </fieldset>
     <p class="error" role="alert" hidden></p>
-    <div class="buttons"><button type="submit" class="main" data-t="send"></button><button type="button" class="quiet" data-close data-t="cancel"></button></div>
+    <div class="buttons"><button type="submit" class="main" data-t="send"></button><button type="button" class="quiet" data-close data-t="close"></button></div>
   </form>
 </dialog>
 
@@ -87,8 +87,11 @@
 <template id="voice-template">
   <button type="button" class="record"><span class="dot" aria-hidden="true"></span><span class="label"></span></button>
   <audio controls hidden></audio>
-  <label class="attach"><input type="file" accept="audio/*,.ogg,.opus,.m4a"><span data-t="attach_voice"></span></label>
-  <details><summary data-t="write_instead"></summary><textarea rows="5" maxlength="2000"></textarea></details>
+  <div class="other-ways">
+    <label class="attach"><input type="file" accept="audio/*,.ogg,.opus,.m4a"><span data-t="attach_voice"></span></label>
+    <button type="button" class="quiet write" data-t="write_instead"></button>
+  </div>
+  <textarea rows="4" maxlength="2000" hidden></textarea>
 </template>
 </body>
 </html>

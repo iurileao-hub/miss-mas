@@ -43,7 +43,7 @@ normal transcription from one with a `callback`. We close this in three places:
 ## In the browser
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
-media-src 'self' blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+font-src 'self'; media-src 'self' blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
 ```
 The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Microphone access is allowed only for our own origin.
 
@@ -80,9 +80,12 @@ Each one is a script in `ops/checks/`. They run on the real Sprites before any r
 
 **If S1 fails** because connectors need the internet, allow only what they need and run S1 again.
 
+## Passed on the real Sprites, December 26
+S1, S2, S7 and S8. Before the network was locked, the same probes ran with `--open` and had to see all seven ways out: a probe
+that cannot see an open door proves nothing about a closed one. S3, S4, S5 and S6 wait for the elf and the exporter.
+
 ## Tried in a lab, December 23 and 24
-On two throwaway Sprites with toy services, before any product code existed. The real checks still have to run on the real
-Sprites.
+On two throwaway Sprites with toy services, before any product code existed.
 
 | # | Result |
 |---|---|

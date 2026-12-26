@@ -3,7 +3,7 @@ import { lang, onLanguage, startLanguages, suggestLanguage, t } from "./words.js
 
 const $ = (id) => document.getElementById(id);
 // Where things hang, as percentages of the scene, from the most visible place to the least.
-const PLACES = [[50, 57], [37, 68], [63, 69], [44, 41], [58, 44], [27, 74], [73, 75], [50, 73], [50, 27], [36, 54], [65, 57], [40, 80], [61, 81], [52, 15]];
+const PLACES = [[50, 61], [37, 73], [63, 74], [44, 44], [58, 47], [27, 80], [73, 81], [50, 78], [50, 29], [36, 58], [65, 61], [40, 86], [61, 87], [52, 16]];
 
 let tree;
 let current;
@@ -29,6 +29,14 @@ async function load() {
 const person = (id) => (id === tree.me?.id ? tree.me : tree.other);
 const openingDay = () => new Date(`${tree.opening_day}T12:00`).toLocaleDateString(lang === "pt" ? "pt-BR" : "en-US", { day: "numeric", month: "long" });
 
+const seen = new Set(JSON.parse(localStorage.getItem("seen") ?? "[]"));
+
+function say(key, values) {
+  $("status").textContent = key ? t(key, values) : "";
+  said = key && [key, values];
+}
+let said = null;
+
 function hang(kind, place, label, picture, action) {
   const item = document.createElement("li");
   const button = document.createElement("button");
@@ -43,104 +51,122 @@ function hang(kind, place, label, picture, action) {
     image.src = picture;
     button.append(image);
   }
-  if (action) button.addEventListener("click", action);
-  else button.disabled = true;
+  button.addEventListener("click", action);
   item.append(button);
   $("hanging").append(item);
 }
 
+function act(id, waits, key, values) {
+  $(id).classList.toggle("waits", waits);
+  $(id).querySelector("span").textContent = key ? t(key, values) : "";
+}
+
 function draw() {
   if (!tree) return;
-  const { me } = tree;
-  const mine = tree.rounds.filter((round) => round.waiting_for === me?.id);
+  const { me, other } = tree;
+  const waiting = tree.rounds.filter((round) => round.waiting_for === me?.id);
+  const again = waiting.filter((round) => round.resend);
+  const clues = waiting.filter((round) => !round.resend);
   const theirs = tree.rounds.filter((round) => round.waiting_for && round.waiting_for !== me?.id);
   const making = tree.rounds.filter((round) => round.state === "making");
   const visible = tree.ornaments.filter((ornament) => !ornament.taken_down);
 
+  // A lit window means that somebody in that house is expected. Both can be lit at once.
   $("name-left").textContent = me?.name ?? "";
-  $("name-right").textContent = tree.other?.name ?? "";
-  $("house-left").classList.toggle("lit", mine.length > 0);
+  $("name-right").textContent = other?.name ?? "";
+  $("house-left").classList.toggle("lit", waiting.length > 0);
   $("house-right").classList.toggle("lit", theirs.length > 0);
 
   $("hanging").replaceChildren();
   const places = PLACES[Symbol.iterator]();
   const place = () => places.next().value ?? [50, 90];
-  for (const round of mine) hang("present mine", place(), `${t("present_label")}: ${round.question}`, null, () => openGuess(round));
-  for (const ornament of visible.slice(-10)) hang(`is-${ornament.kind}`, place(), `${t("ornament_label")}: ${ornament.question}`, ornament.cover, () => openOrnament(ornament));
-  for (const round of theirs) hang("present", place(), `${t("present_label")}: ${round.question}`);
-  for (const round of making) hang("making", place(), `${t("making_label")}: ${round.question}`);
+  const label = (key, thing) => `${t(key)}: ${thing.question}`;
+  for (const round of waiting) hang("present mine", place(), label("present_label", round), null, () => openGuess(round));
+  for (const ornament of visible.slice(-10).reverse()) {
+    const fresh = !tree.sample && !seen.has(ornament.id);
+    hang(`is-${ornament.kind}${fresh ? " new" : ""}`, place(), label(fresh ? "new_label" : "ornament_label", ornament), ornament.cover, () => openOrnament(ornament));
+  }
+  for (const round of theirs) hang("present", place(), label("present_label", round), null, () => say(round.state === "resend" ? "present_again" : "present_theirs", other));
+  for (const round of making) hang("making", place(), label("making_label", round), null, () => say("present_making"));
 
   const unknown = new URLSearchParams(location.search).get("link") === "unknown";
   $("note").hidden = !tree.sample;
-  $("note").textContent = tree.sample ? (unknown ? t("unknown_link") : t("sample")) : "";
-  $("act").hidden = tree.sample;
+  $("note").textContent = tree.sample ? t(unknown ? "unknown_link" : "sample") : "";
+  for (const button of document.querySelectorAll(".act")) button.hidden = tree.sample;
   if (tree.sample) return;
 
-  const first = mine[0];
-  const again = first?.resend;
-  if (again) $("status").textContent = t("your_again");
-  else if (first) $("status").textContent = t("your_guess", person(first.storyteller));
-  else if (theirs[0]) $("status").textContent = t(theirs[0].state === "resend" ? "waiting_again" : "waiting_guess", tree.other);
-  else if (making.length) $("status").textContent = t("making", { n: making.length });
-  else if (!visible.length) $("status").textContent = t("empty");
-  else $("status").textContent = tree.suggested === me.id ? "" : t("suggest", tree.other);
-  $("act").textContent = t(again ? "send_again" : first ? "make_guess" : "open_round");
-  $("act").onclick = () => (first ? openGuess(first) : openRound());
-  $("act-open").hidden = !first;
+  $("act-again").hidden = !again.length;
+  if (again.length) act("act-again", true, `again_${again[0].resend}`);
+  $("act-guess").disabled = !clues.length;
+  const guessKey = clues.length > 1 ? "guess_many" : clues.length ? "guess_one" : "guess_none";
+  act("act-guess", clues.length > 0, guessKey, { ...other, n: clues.length });
+  const mineOut = tree.rounds.some((round) => round.storyteller === me.id && round.state === "open");
+  act("act-tell", !waiting.length && !mineOut, hasDraft() ? "tell_draft" : mineOut ? "tell_waiting" : "tell_first", other);
+  $("act-again").onclick = () => openGuess(again[0]);
+  $("act-guess").onclick = () => openGuess(clues[0]);
 }
 
-// Open a round
+// Tell a story
 
-const open = $("open");
-const story = new Voice(open.querySelector("[data-voice]"));
-const fields = open.querySelector("form").elements;
+const tell = $("tell");
+const story = new Voice(tell.querySelector("[data-voice]"));
+const fields = tell.querySelector("form").elements;
 let photo = null;
 
-function drawOpen() {
+const hasDraft = () => Boolean(photo || fields.question.value.trim() || !story.empty);
+
+function drawTell() {
   if (!tree?.other) return;
-  const behalf = fields.on_behalf.checked;
-  $("behalf-hint").hidden = !behalf;
-  $("story-hint").textContent = t(behalf ? "story_hint_behalf" : "story_hint", { name: tree.other.name, day: openingDay() });
-  story.onlyRecordings(behalf);
+  const mode = fields.on_behalf.checked ? "_behalf" : "";
+  const values = { name: tree.other.name, day: openingDay() };
+  for (const [id, key] of [["tell-title", "tell_title"], ["clue-legend", "clue_legend"], ["story-legend", "story_legend"], ["story-hint", "story_hint"]]) {
+    $(id).textContent = t(key + mode, values);
+  }
+  $("behalf").textContent = t("behalf", values);
+  tell.querySelector(".photo span").textContent = t(photo ? "change_photo" : "add_photo");
+  story.onlyRecordings(fields.on_behalf.checked);
 }
 
-function openRound() {
-  drawOpen();
-  open.showModal();
+function openTell() {
+  drawTell();
+  tell.showModal();
 }
 
-fields.on_behalf.addEventListener("change", drawOpen);
+fields.on_behalf.addEventListener("change", drawTell);
 fields.photo.addEventListener("change", async () => {
   const [file] = fields.photo.files;
   if (!file) return;
-  const preview = open.querySelector(".photo img");
+  const preview = tell.querySelector(".photo img");
   try {
     photo = await shrink(file);
-    problem(open);
   } catch {
-    photo = null;
-    preview.hidden = true;
-    problem(open, "photo_unreadable");
+    problem(tell, "photo_unreadable");
     return;
   }
+  problem(tell);
   if (preview.src) URL.revokeObjectURL(preview.src);
   preview.src = URL.createObjectURL(photo);
   preview.hidden = false;
+  drawTell();
 });
-story.onproblem = (code) => problem(open, code);
+story.onproblem = (code) => problem(tell, code);
 
-send(open, async () => {
+send(tell, async () => {
+  await story.finish();
+  const behalf = fields.on_behalf.checked;
+  if (!photo && !fields.question.value.trim()) throw new Error("clue_missing");
+  if (story.empty) throw new Error("voice_or_text");
   const form = new FormData();
   form.set("question", fields.question.value);
-  form.set("on_behalf", fields.on_behalf.checked);
+  form.set("on_behalf", behalf);
   if (photo) form.set("photo", photo, "photo.jpg");
   story.into(form);
-  if (!photo && !fields.question.value.trim()) throw new Error("clue_missing");
   await ask("/api/rounds", { method: "POST", body: form });
-  open.querySelector("form").reset();
-  open.querySelector(".photo img").hidden = true;
+  tell.querySelector("form").reset();
+  tell.querySelector(".photo img").hidden = true;
   photo = null;
   story.clear();
+  say(behalf ? "told_behalf" : "told", tree.other);
 });
 
 // Guess, or record again
@@ -171,9 +197,12 @@ function openGuess(round) {
 
 send(guess, async () => {
   const form = new FormData();
+  await answer.finish();
+  if (answer.empty) throw new Error("voice_or_text");
   answer.into(form);
   await ask(`/api/rounds/${current.id}/${current.resend ? "resend" : "guess"}`, { method: "POST", body: form });
   answer.clear();
+  say(current.resend ? "sent_again" : "guessed");
 });
 
 // One ornament, up close
@@ -195,6 +224,8 @@ function drawOrnament() {
 
 function openOrnament(ornament) {
   shown = ornament;
+  seen.add(ornament.id);
+  localStorage.setItem("seen", JSON.stringify([...seen]));
   drawOrnament();
   $("ornament").showModal();
 }
@@ -236,10 +267,12 @@ function send(dialog, work) {
 }
 
 for (const button of document.querySelectorAll("[data-close]")) button.addEventListener("click", () => button.closest("dialog").close());
-$("act-open").addEventListener("click", openRound);
+$("act-tell").addEventListener("click", openTell);
+for (const dialog of document.querySelectorAll("dialog")) dialog.addEventListener("close", draw);
 onLanguage(() => {
   draw();
-  drawOpen();
+  drawTell();
+  if (said) say(...said);
   drawGuess();
   drawOrnament();
   for (const place of document.querySelectorAll(".error:not([hidden])")) place.textContent = t(place.dataset.code);

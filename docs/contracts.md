@@ -19,7 +19,7 @@ The Pydantic models in `shared/` implement this page. If they disagree, fix one 
 | Table | Fields |
 |---|---|
 | `person` | `id`, `name`, `spoken_lang`, `link_hash`, `contact_url` |
-| `round` | `id`, `storyteller_id`, `guesser_id`, `state`, `resend_what`, `question`, `created_at`, `leased_until`, `attempts` |
+| `round` | `id`, `storyteller_id`, `guesser_id`, `state`, `resend_what`, `question`, `created_at`, `leased_until`, `attempts`, `opened_by` |
 | `upload` | `round_id`, `role` (`clue`, `story`, `guess`), `path`, `mime`, `bytes`, `text` |
 | `ornament` | `round_id`, `kind`, `visible_from`, `taken_down`, `path_scene`, `path_cover` |
 | `voice` | `round_id`, `role`, `path`, `caption`, `visible_from` |
@@ -35,24 +35,27 @@ contact links, the timezone, the opening day, and up to 20 proper names that hel
 | Command | Where | Does |
 |---|---|---|
 | `workshop` | Workshop | Runs one night |
-| `workshop --round <id> --from <step>` | Workshop | Repeats part of a round |
+| `workshop --round <id> --from <step>` | Workshop | Repeats part of a round. Not written yet |
+| `window init` | Window | Reads `pair.toml`, and prints a link for whoever has none |
 | `window links rotate <person>` | Window | Replaces a private link and prints the new one once |
 
 ## Public API (window, `http`)
-A person is identified by a cookie, set when they open their private link. Every write also checks the request's origin.
+A person is identified by a cookie, set when they open their private link. Every write also checks the request's origin, and
+a stranger is turned away before the body is read. An error carries one word in `detail`, which the interface explains in both
+languages.
 
 | Request | Does | Notes |
 |---|---|---|
 | `GET /` | Sample tree | No cookie needed |
 | `GET /t/{token}` | Sets the cookie and opens the pair's tree | Changes nothing else, so link previews are harmless |
-| `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript |
+| `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript. `waiting_for` says who has to act. An ornament delivered before its morning still reads `making` |
 | `POST /api/rounds` | Opens a round | Clue and story in one request. With `on_behalf`, the story must be a recording |
 | `GET /api/rounds/{id}/clue` | The clue | Only the pair |
 | `POST /api/rounds/{id}/guess` | Records the guess | Only the guesser, only in `open`, only once |
 | `POST /api/rounds/{id}/resend` | Replaces the unclear recording | Only the person asked, only in `resend` |
 | `GET /ornaments/{id}/scene.glb`, `/cover.webp` | The ornament's files | `404` before `visible_from` |
 | `POST /api/ornaments/{id}/visibility` | Takes it down or puts it back | Either person |
-| `GET /api/ornaments/{id}/voices` | Recordings and captions | `404` before opening day |
+| `GET /api/ornaments/{id}/voices`, `/voices/{role}` | Captions, then each recording | `404` before opening day |
 
 ## Handoff API (window, `handoff`)
 Internal service. Only a Sprite with the `workshop` label can reach it.
@@ -71,9 +74,9 @@ When an ornament is accepted, the window deletes that round's uploads.
 | What | Limit |
 |---|---|
 | Photo | JPEG, 5 MB. The phone shrinks it to 1600 px first, which also drops location data |
-| Voice | 3 minutes for a story, 1 minute for a guess, 10 MB |
+| Voice | 10 MB. The phone stops at 3 minutes for a story and 1 for a guess. The type is read from the bytes |
 | Text | 2,000 characters. The question, 140 |
-| Per person | 5 rounds a day |
+| Per person | 5 stories a day, counted for whoever sends them |
 | Per night | 3 ornaments. The rest wait for the next night |
 
 ## Transcription
