@@ -1,8 +1,6 @@
 # Operations
 
-Written against `flyctl` 0.5.40 and Sprites 2. Steps 1 to 7 were run on December 26, except the
-checks that wait for the elf. `ORG` is your Fly.io
-organization. The window is called `miss-mas` because its name is part of the public address, and cannot change later.
+Written against `flyctl` 0.5.40 and Sprites 2. Steps 1 to 7 were run on December 26. `ORG` is your Fly.io organization. The window is called `miss-mas` because its name is part of the public address, and cannot change later.
 
 ## Order matters
 Install with the internet open, take a clean checkpoint, lock the network, and only then grant access and add material.
@@ -21,9 +19,9 @@ The first command copies the committed code and installs it. It is also how the 
 ```bash
 ops/deploy.sh "$ORG" miss-mas miss-mas-workshop
 ```
-The workshop also needs a headless Chromium, which takes about half a minute:
+The workshop also needs a headless Chromium. Inside it, in `/home/sprite/app`, this takes about half a minute:
 ```bash
-uv run playwright install --with-deps chromium-headless-shell
+.venv/bin/python -m playwright install --with-deps --only-shell chromium
 ```
 Put `pair.toml` in `/home/sprite/data` on both, starting from `ops/pair.example.toml`. Then the window's two services:
 ```bash
@@ -63,9 +61,12 @@ label, not a name prefix: a prefix that both Sprites share lets the window in. A
 
 ### 6. Run the checks
 All of S1 to S8 in [security.md](security.md). Stop here if one fails. Run S1 and S2 once with `--open` before step 3, to see
-the probes notice the open network.
+the probes notice the open network. S1, S2, S7 and S8 run on your machine. S3 to S6 run inside the workshop, and spend a few
+cents of Claude.
 ```bash
 uv run ops/checks/s1.py --org "$ORG" --window miss-mas --workshop miss-mas-workshop
+fly sprites exec -o "$ORG" -s miss-mas-workshop --no-port-forward -- \
+  sh -c 'cd /home/sprite/app && .venv/bin/python ops/checks/s3.py'
 ```
 
 ### 7. Open the window and start the nights

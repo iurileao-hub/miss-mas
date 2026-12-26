@@ -6,7 +6,7 @@ from uuid import UUID
 
 import httpx
 
-from shared.contracts import Kind, Lease, Manifest, Role
+from shared.contracts import Kind, Lease, Manifest, Role, Spoken
 
 
 class Window:
@@ -39,3 +39,6 @@ class Window:
             data={"kind": kind, "visible_from": visible_from.isoformat()},
             files={"scene": ("scene.glb", scene), "cover": ("cover.webp", cover)},
         )
+
+    def ask_again(self, round_id: UUID, what: Spoken) -> None:
+        self._ask("POST", f"/rounds/{round_id}/resend", json={"what": what})

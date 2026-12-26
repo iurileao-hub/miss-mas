@@ -101,7 +101,9 @@ What the reader returns, as structured output:
 | `best_line` | text | The one sentence worth hearing first, copied word for word from the transcript |
 
 The kind is decided by code: `hurts` makes a candle, which the page draws by itself, without opening `scene.glb`; otherwise `hit` makes a golden ball; anything else is a miss. When
-the reader is unsure about the tone, it must choose `hurts`.
+the reader is unsure about the tone, it must choose `hurts`. Pain means pain of one of the two, or of someone they love. The
+first version of the prompt said "fear", and a cat afraid of an umbrella got a candle five times out of five.
+`ops/checks/tone.py` asks about seven sad stories and four funny ones, four times each. Run it when `reader.md` changes.
 
 ## Cues
 The reader quotes words and never gives a time. Our code finds each quoted word in the transcript and takes its start time, so
@@ -116,8 +118,8 @@ Only start times are used. Measured on one synthetic recording in Portuguese: af
 within 0.06 s of the real sound, and after the other within 0.25 s. End times were off by more.
 
 ## Box folder
-One folder per round, `Miss-mas/<date>-<round id>/`, with `clue.jpg`, `question.txt`, the two recordings or texts,
-`captions.json`, `scene.glb` and `cover.webp`. Files that do not apply are left out.
+One folder per round, `Miss-mas/<date>-<round id>/`, with `clue.jpg`, `question.txt`, the two recordings or texts, their
+`.words.json`, `scene.glb` and `cover.webp`. Files that do not apply are left out.
 
 - Written only after the guess is in and the ornament has been delivered, so it can never spoil a guess.
 - A name conflict (`409`) means the file is already there, so sending twice is safe.
@@ -131,8 +133,10 @@ export function buildScene(THREE) { /* ... */ return group }   // a THREE.Group
 ```
 
 - Only the inside of the ornament. No glass, cap, snow, lights or camera.
+- three.js r188.
 - Fits in a sphere of radius 0.8 centered on the origin, with the ground at y = -0.45.
-- `MeshStandardMaterial`, `MeshPhysicalMaterial` without transmission, or `MeshBasicMaterial`. No custom shaders.
+- `MeshStandardMaterial` or `MeshBasicMaterial`. No custom shaders and no instancing, because the file would need an extension
+  that our reader refuses.
 - No imports, requests, timers or readable words.
 - Each thing in the brief's `cast` is its own direct child of the group, with that exact `name`, so it can light up and hop
   alone. Everything else goes in one child named `rest`. Meshes are merged inside a part, never across parts.

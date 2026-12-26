@@ -1,0 +1,270 @@
+"""A whole night with a real window. Claude, Deepgram, Box, the elf and the studio are played by us."""
+
+import asyncio
+import json
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from shared.contracts import Kind, Role
+from tests.conftest import PAIR, VOICE, photo
+from workshop import elf, studio
+from workshop.brief import MODEL, Brief, Look
+from workshop.listen import Unclear, listen
+from workshop.night import Outside, night
+from workshop.photo_globe import photo_globe
+
+GLOBE = photo_globe(None)
+BRIEF = {
+    "clue_object": "a fridge", "guess": "A cake.", "truth": "An umbrella.",
+    "distance": "miss", "tone": "play",
+    "scene": "An umbrella in a fridge.", "avoid": ["the cat's name"], "best_line": "the cat was afraid of it",
+    "cast": [{"part": "umbrella", "said": ["umbrella", "it"]}],
+}  # fmt: skip
+
+
+class Cast:
+    """Everyone outside our code, and what each one was asked."""
+
+    def __init__(self, monkeypatch):
+        self.brief, self.choice, self.problems = dict(BRIEF), "second", {"first": [], "second": []}
+        self.confidence, self.stop, self.box_down = 0.95, "end_turn", False
+        self.asked, self.heard, self.elves, self.boxed = [], [], [], {}
+        monkeypatch.setattr(elf, "work", self._elf)
+        monkeypatch.setattr(studio, "inspect", self._inspect)
+
+    def _claude(self, **asked):
+        self.asked.append(asked)
+        shape = asked["output_format"]
+        answer = Brief(**self.brief) if shape is Brief else Look(choice=self.choice, why="It reads better.")
+        return SimpleNamespace(stop_reason=self.stop, parsed_output=answer)
+
+    def _elf(self, folder: Path, told: str, gateway: str, dollars: float, seconds: float) -> float:
+        self.elves.append((folder.name, told, dollars))
+        (folder / "scene.js").write_text("export function buildScene() {}")
+        return 0.6
+
+    def _inspect(self, folder: Path, cast, gold, wall=None):
+        for name, data in (("scene.glb", GLOBE[0]), ("cover.webp", GLOBE[1]), ("sheet.png", b"png")):
+            (folder / name).write_bytes(data)
+        return studio.Report(list(self.problems[folder.name]))
+
+    def _deepgram(self, request: httpx.Request) -> httpx.Response:
+        self.heard.append(request)
+        words = [{"word": "um", "punctuated_word": "Um", "start": 0.4}, {"word": "bolo", "start": 0.81}]
+        best = {"transcript": "Um bolo", "confidence": self.confidence, "words": words}
+        found = {"channels": [{"alternatives": [best]}]}
+        return httpx.Response(200, json={"results": found, "metadata": {"duration": 1.5}})
+
+    def _box(self, request: httpx.Request) -> httpx.Response:
+        if self.box_down:
+            return httpx.Response(403)
+        if request.url.path.endswith("/folders"):
+            asked = json.loads(request.content)
+            return httpx.Response(201, json={"id": f"{asked['parent']['id']}/{asked['name']}"})
+        _, _, rest = request.content.partition(b'"name": "')
+        name = rest.split(b'"')[0].decode()
+        known = name in self.boxed
+        self.boxed[name] = request.content
+        return httpx.Response(409 if known else 201, json={})
+
+    @property
+    def outside(self) -> Outside:
+        def client(answer):
+            return httpx.Client(base_url="http://gateway.test/v1/key", transport=httpx.MockTransport(answer))
+
+        claude = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(parse=self._claude)))
+        return Outside(claude, "http://gateway.test", client(self._deepgram), client(self._box))
+
+
+@pytest.fixture
+def others(monkeypatch):
+    return Cast(monkeypatch)
+
+
+def ready(world, voice=False, **more) -> str:
+    rid = world.open_round(**more)
+    guess = {"files": {"recording": VOICE}} if voice else {"data": {"text": "A cake"}}
+    assert world.browser("teo").post(f"/api/rounds/{rid}/guess", **guess).status_code == 204
+    return rid
+
+
+def state(world) -> list[str]:
+    return [r["state"] for r in world.store.rounds()]
+
+
+def hung(folder: Path) -> str:
+    return json.loads((folder / "hung.json").read_text())["kind"]
+
+
+def test_a_night_from_a_voice_to_box(world, others, tmp_path):
+    rid = ready(world, voice=True)
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["hung"] and hung(tmp_path / rid) == Kind.MISS
+
+    asked = others.heard[0].url.params
+    assert asked["model"] == "nova-3" and asked["mip_opt_out"] == "true" and "callback" not in asked
+    assert asked.get_list("keyterm") == [*PAIR.names, "What", "fridge"]
+
+    reader, last = others.asked
+    assert reader["model"] == MODEL and "tools" not in reader and "tools" not in last
+    material = json.loads(reader["messages"][0]["content"][-1]["text"])
+    assert material["guess"] == "Um bolo" and "umbrella" in material["story"]
+
+    (first, told, dollars), (second, again, left) = others.elves
+    assert (first, second) == ("first", "second") and dollars == 4 and left == pytest.approx(3.4)
+    assert material["story"] not in told + again, "the elf gets the brief, never the story"
+
+    assert set(others.boxed) == {
+        "question.txt", "story.txt", "guess.ogg", "guess.words.json", "scene.glb", "cover.webp"
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("changes", "kind", "elves"),
+    [
+        ({"distance": "hit"}, Kind.HIT, 2),
+        ({"distance": "near"}, Kind.MISS, 2),
+        ({"distance": "hit", "tone": "hurts"}, Kind.CANDLE, 0),
+    ],
+)
+def test_code_decides_the_kind(world, others, tmp_path, changes, kind, elves):
+    rid = ready(world)
+    others.brief |= changes
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert hung(tmp_path / rid) == kind and len(others.elves) == elves
+
+
+@pytest.mark.parametrize(
+    ("problems", "choice", "kind", "sheets"),
+    [
+        ({"first": ["x"], "second": []}, "second", Kind.MISS, 1),
+        ({"first": [], "second": ["x"]}, "first", Kind.MISS, 1),
+        ({"first": [], "second": ["x"]}, "second", Kind.PHOTO, 1),
+        ({"first": ["x"], "second": ["x"]}, "first", Kind.PHOTO, 0),
+        ({"first": [], "second": []}, "neither", Kind.PHOTO, 2),
+    ],
+)
+def test_only_a_good_version_hangs(world, others, tmp_path, problems, choice, kind, sheets):
+    rid = ready(world, files={"photo": photo()}) if kind == Kind.PHOTO else ready(world)
+    others.problems, others.choice = problems, choice
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert hung(tmp_path / rid) == kind
+    sent = others.asked[0]["messages"][0]["content"]
+    assert [c["type"] for c in sent] == (["image", "text"] if kind == Kind.PHOTO else ["text"])
+    looks = [a for a in others.asked if a["output_format"] is Look]
+    assert sum(c["type"] == "image" for a in looks for c in a["messages"][0]["content"]) == sheets
+
+
+def test_a_refusal_makes_a_photo_globe(world, others, tmp_path):
+    rid = ready(world)
+    others.stop = "refusal"
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert hung(tmp_path / rid) == Kind.PHOTO and not others.elves
+
+
+def test_an_unclear_voice_is_asked_for_again(world, others, tmp_path):
+    rid = ready(world, voice=True)
+    others.confidence = 0.4
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["resend"] and not others.asked and not (tmp_path / rid).exists()
+    answer = world.browser("teo").post(f"/api/rounds/{rid}/resend", files={"recording": VOICE})
+    assert answer.status_code == 204
+    others.confidence = 0.9
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["hung"]
+
+
+def test_a_broken_round_stops_nobody_and_goes_on_the_next_night(world, others, tmp_path, monkeypatch):
+    first, second = ready(world, question="first"), ready(world, question="second")
+    window, fetch = world.window, world.window.file
+
+    def drop(round_id, role):
+        if str(round_id) == first and role == Role.STORY:
+            raise httpx.ReadError("the line dropped")
+        return fetch(round_id, role)
+
+    monkeypatch.setattr(window, "file", drop)
+    assert night(window, PAIR, tmp_path, others.outside) == 1
+    assert sorted(state(world)) == ["hung", "making"] and (tmp_path / second / "hung.json").exists()
+
+    world.clock.ahead += timedelta(hours=23)
+    monkeypatch.setattr(window, "file", fetch)
+    assert night(window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["hung", "hung"] and hung(tmp_path / first) == Kind.MISS
+
+
+def test_the_second_failure_makes_a_photo_globe_and_no_step_runs_twice(world, others, tmp_path, monkeypatch):
+    rid = ready(world)
+    monkeypatch.setattr(studio, "inspect", lambda *_: 1 / 0)
+    assert night(world.window, PAIR, tmp_path, others.outside) == 1
+    assert state(world) == ["making"]
+    world.clock.ahead += timedelta(hours=23)
+    assert night(world.window, PAIR, tmp_path, others.outside) == 1
+    assert state(world) == ["hung"] and hung(tmp_path / rid) == Kind.PHOTO
+    assert len(others.asked) == 1, "the brief of the first night was kept"
+
+
+def test_box_can_wait_for_the_next_night(world, others, tmp_path):
+    rid = ready(world)
+    others.box_down = True
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["hung"] and not (tmp_path / rid / "kept").exists()
+    others.box_down = False
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert (tmp_path / rid / "kept").exists() and "scene.glb" in others.boxed
+
+
+def test_a_silent_recording_is_not_a_story(others):
+    others.confidence = 0.0
+    with pytest.raises(Unclear):
+        listen(others.outside.deepgram, VOICE, "audio/ogg", "pt-BR", (), "What?")
+
+
+def guard(tool: str, folder: Path, **asked) -> bool:
+    call = {"tool_name": tool, "tool_input": asked, "cwd": str(folder)}
+    return asyncio.run(elf._guard(call, None, None)) == {}
+
+
+def test_the_elf_only_reaches_its_two_files(tmp_path):
+    folder, other = tmp_path / "mine", tmp_path / "other"
+    folder.mkdir(), other.mkdir()
+    (other / "story").write_text("a secret")
+    (folder / "sheet.png").symlink_to(other / "story")
+    assert guard("Write", folder, file_path=str(folder / "scene.js"))
+    assert guard("Edit", folder, file_path="scene.js")
+    for tool, path in (
+        ("Read", other / "story"), ("Read", "../other/story"), ("Read", folder / "sheet.png"),
+        ("Read", "/etc/passwd"), ("Write", folder / "sheet.png"), ("Write", folder / ".claude/settings.json"),
+        ("Write", folder / "sub/scene.js"), ("Edit", other / "scene.js"),
+    ):  # fmt: skip
+        assert not guard(tool, folder, file_path=str(path)), (tool, path)
+    assert not guard("Bash", folder, command="ls")
+    assert not guard("Read", folder)
+
+
+@pytest.mark.parametrize(
+    "mistake",
+    [
+        {"tools": ["Read", "Write", "Edit", "Bash"]},
+        {"tools": None},
+        {"allowed_tools": ["Read", "Write", "Edit", "WebFetch"]},
+        {"mcp_servers": {"x": {"command": "true"}}},
+        {"hooks": {}},
+        {"permission_mode": "bypassPermissions"},
+        {"setting_sources": ["user"]},
+        {"add_dirs": ["/"]},
+        {"strict_mcp_config": False},
+    ],
+)
+def test_s3_an_armed_elf_stops_the_night_before_it_starts(world, others, tmp_path, monkeypatch, mistake):
+    ready(world)
+    right = elf.options
+    monkeypatch.setattr(elf, "options", lambda *args: replace(right(*args), **mistake))
+    with pytest.raises(elf.Armed):
+        night(world.window, PAIR, tmp_path, others.outside)
+    assert state(world) == ["ready"], "nothing left the window"

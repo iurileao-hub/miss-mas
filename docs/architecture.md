@@ -26,15 +26,19 @@ failed run can continue from the last finished step.
 | # | Step | Who | Output |
 |---|---|---|---|
 | 1 | Fetch | Code | Clue, story and guess, checked and re-encoded |
-| 2 | Transcribe | Code, through Deepgram | `story.txt`, `guess.txt` |
+| 2 | Transcribe | Code, through Deepgram | `story.words.json`, `guess.words.json`: the text, and when each word starts |
 | 3 | Read | Claude, with no tools | `brief.json` |
 | 4 | Decide the kind | Code | Miss, hit or candle |
 | 5 | Make | The elf: a Claude agent | `scene.js` |
-| 6 | Export and inspect | Code, in a headless browser whose process has no network | `scene.glb`, `cover.webp`, `sheet.png`, and a list of what broke |
+| 6 | Export and inspect | Code, in a headless browser whose process has no network | `scene.glb`, `cover.webp`, `sheet.png`, and `report.json`, a list of what broke |
 | 7 | Retouch | The elf, looking at `sheet.png` and that list | A better `scene.js`, exported and inspected again |
 | 8 | Last look | Claude, with no tools | Before, after, or neither |
 | 9 | Deliver | Code | Ornament on the window |
 | 10 | Keep | Code, through Box | The round's folder in Box |
+
+The studio opens two pages, one after the other. The first runs the elf's code and hands back a file. The second never sees
+that code: it opens the file with the same glass and lights as the phone, takes the pictures and measures them. A scene cannot
+fake its own inspection.
 
 `sheet.png` shows the ornament from the front, from both sides, from behind, and at the size it has on the tree. The elf
 cannot see its own retouch, so step 8 compares the two versions, and also checks the brief's `avoid` list, because no

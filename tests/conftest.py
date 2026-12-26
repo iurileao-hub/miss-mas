@@ -56,9 +56,9 @@ class World:
             assert client.get(f"/t/{self.links[person]}", follow_redirects=False).status_code == 303
         return client
 
-    def open_round(self, **more) -> str:
+    def open_round(self, files=None, **more) -> str:
         fields = {"question": "What is in the fridge?", "text": STORY} | more
-        answer = self.browser("nara").post("/api/rounds", data=fields)
+        answer = self.browser("nara").post("/api/rounds", data=fields, files=files)
         assert answer.status_code == 201, answer.text
         return answer.json()["id"]
 

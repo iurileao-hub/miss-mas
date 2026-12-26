@@ -278,7 +278,8 @@ class Store:
     def ask_again(self, round_id: UUID, what: Spoken) -> None:
         with self.write() as db:
             done = db.execute(
-                "UPDATE round SET state = ?, resend_what = ?, leased_until = NULL WHERE id = ? AND state = ?",
+                "UPDATE round SET state = ?, resend_what = ?, leased_until = NULL, attempts = 0 "
+                "WHERE id = ? AND state = ?",
                 (State.RESEND, what, str(round_id), State.MAKING),
             )
             if not done.rowcount:

@@ -4,14 +4,12 @@ import struct
 from datetime import UTC, datetime
 from math import hypot
 
-import httpx
 import pytest
 from PIL import Image
 
-from shared.contracts import MAX_COVER, MAX_SCENE, Role
+from shared.contracts import MAX_COVER, MAX_SCENE
 from shared.glb import BadScene, read_glb
 from tests.conftest import PAIR, photo
-from workshop.night import night
 from workshop.photo_globe import photo_globe
 
 
@@ -80,24 +78,3 @@ def test_mornings_follow_the_pairs_timezone():
     assert morning(2026, 12, 27, 9, 59) == datetime(2026, 12, 27, 10, tzinfo=UTC)
     assert morning(2026, 12, 27, 10) == datetime(2026, 12, 28, 10, tzinfo=UTC)
     assert PAIR.opening().astimezone(UTC) == datetime(2027, 1, 6, 10, tzinfo=UTC)
-
-
-def test_a_night_hangs_an_ornament_and_one_broken_round_does_not_stop_the_others(
-    world, tmp_path, monkeypatch
-):
-    teo = world.browser("teo")
-    for text in ("first", "second"):
-        rid = world.open_round(question=text)
-        assert teo.post(f"/api/rounds/{rid}/guess", data={"text": "A guess"}).status_code == 204
-    window, fetch, broke = world.window, world.window.file, []
-
-    def fetch_with_one_failure(round_id, role):
-        if role == Role.STORY and not broke:
-            broke.append(round_id)
-            raise httpx.ReadError("the line dropped")
-        return fetch(round_id, role)
-
-    monkeypatch.setattr(window, "file", fetch_with_one_failure)
-    assert night(window, PAIR, tmp_path / "runs") == 1
-    states = [r["state"] for r in world.store.rounds()]
-    assert sorted(states) == ["hung", "making"]
