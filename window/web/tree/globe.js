@@ -1,16 +1,14 @@
 // One ornament up close. It loads the 3D file only when someone opens it.
 import {
   ACESFilmicToneMapping,
-  DirectionalLight,
   GLTFLoader,
   Group,
-  HemisphereLight,
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
 } from "../vendor/three-0.188.0.js";
 import { makeCandle } from "./candle.js";
-import { makeBall, makeRoom } from "./glass.js";
+import { lightUp, makeBall } from "./glass.js";
 import { clamp, dice, vec } from "./shape.js";
 import { makeGlow } from "./trimmings.js";
 
@@ -26,12 +24,7 @@ export class Globe {
     this.camera.position.set(0, 0.32, 4.5);
     this.camera.lookAt(0, 0.07, 0);
     this.scene = new Scene();
-    this.scene.environment = makeRoom(this.renderer);
-    this.scene.environmentIntensity = 1.0;
-    this.scene.add(new HemisphereLight(0xfff6e8, 0x8c9cc0, 2.2));
-    const key = new DirectionalLight(0xfff0d8, 3.0);
-    key.position.set(-1.6, 2.4, 3);
-    this.scene.add(key);
+    lightUp(this.scene, this.renderer);
     this.turning = new Group();
     this.scene.add(this.turning);
     const { between } = dice(9);

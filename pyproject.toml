@@ -14,6 +14,10 @@ dependencies = [
     "uvicorn>=0.34",
 ]
 
+[project.optional-dependencies]
+# Only the workshop makes things. The window never installs these.
+workshop = ["anthropic>=2.25", "claude-agent-sdk>=0.2.205", "playwright>=1.66"]
+
 [project.scripts]
 window = "window.cli:main"
 workshop = "workshop.cli:main"
@@ -33,7 +37,7 @@ testpaths = ["tests"]
 addopts = "-q"
 markers = ["real_gitleaks: runs the real gitleaks"]
 filterwarnings = ["ignore:Using `httpx` with"]
-pythonpath = ["."]
+pythonpath = [".", "ops/checks"]
 
 [tool.ruff]
 line-length = 110
@@ -44,3 +48,4 @@ select = ["E", "F", "I", "B", "UP", "S", "PTH", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106", "S603", "S607"]
 "ops/*" = ["S603", "S607"]
+"ops/checks/tone.py" = ["E501"]

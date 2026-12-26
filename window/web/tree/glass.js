@@ -4,8 +4,10 @@ import {
   BoxGeometry,
   Color,
   CylinderGeometry,
+  DirectionalLight,
   FrontSide,
   Group,
+  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -88,4 +90,14 @@ export function makeRoom(renderer) {
   const { texture } = generator.fromScene(room, 0.03);
   generator.dispose();
   return texture;
+}
+
+/** The light an ornament is seen in up close. The workshop takes its pictures in the same light. */
+export function lightUp(scene, renderer) {
+  scene.environment = makeRoom(renderer);
+  scene.environmentIntensity = 1.0;
+  scene.add(new HemisphereLight(0xfff6e8, 0x8c9cc0, 2.2));
+  const key = new DirectionalLight(0xfff0d8, 3.0);
+  key.position.set(-1.6, 2.4, 3);
+  scene.add(key);
 }
