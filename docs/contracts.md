@@ -100,7 +100,7 @@ What the reader returns, as structured output:
 | `cast` | list of `part`, `said` | Up to 6 things from the story that the scene will show. `part` is one lowercase English word, or two joined by an underscore, never a space: three.js renames nodes that have spaces, and the lights would silently miss them; `said` holds the words the storyteller used for it, copied from the transcript |
 | `best_line` | text | The one sentence worth hearing first, copied word for word from the transcript |
 
-The kind is decided by code: `hurts` makes a candle; otherwise `hit` makes a golden ball; anything else is a miss. When
+The kind is decided by code: `hurts` makes a candle, which the page draws by itself, without opening `scene.glb`; otherwise `hit` makes a golden ball; anything else is a miss. When
 the reader is unsure about the tone, it must choose `hurts`.
 
 ## Cues

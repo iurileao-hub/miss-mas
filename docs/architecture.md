@@ -65,7 +65,7 @@ which keeps the tree light on mobile data.
 |---|---|---|
 | Both Sprites | Python 3.13, `uv` | One language on both sides, and shared contracts |
 | Window server | FastAPI, SQLite, files on disk | Two people and a few dozen rounds |
-| Window front end | Plain ES modules, three.js copied into the repo | No build step and no third-party requests |
+| Window front end | Plain ES modules; three.js and two fonts, copied into the repo by `ops/vendor.sh` | No build step and no third-party requests |
 | Elf | Claude Agent SDK | Reads and writes files in its own folder and nowhere else. It has no shell and no web tools |
 | Reader and last look | Claude Messages API, structured output | One request and one answer. Nothing to hijack |
 | Exporter | Playwright, Chromium, three.js `GLTFExporter` | Runs without a GPU |

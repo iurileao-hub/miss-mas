@@ -20,13 +20,16 @@ import uvicorn  # noqa: E402
 
 # What is left of an ordinary phone between the bars of its browser.
 PHONE = {"width": 390, "height": 664}
-MICROPHONE = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
+FLAGS = [
+    "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+    "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+]  # fmt: skip
 
 
 @pytest.fixture(scope="module")
 def chromium():
     with playwright.sync_playwright() as p:
-        browser = p.chromium.launch(args=MICROPHONE)
+        browser = p.chromium.launch(args=FLAGS)
         yield browser
         browser.close()
 
@@ -40,19 +43,20 @@ def visit(world, chromium, request):
     base = f"http://localhost:{server.servers[0].sockets[0].getsockname()[1]}"
     problems, contexts = [], []
 
-    def open_page(person=None, locale="pt-BR", viewport=PHONE):
-        context = chromium.new_context(viewport=viewport, locale=locale, device_scale_factor=2)
+    def open_page(person=None, locale="pt-BR", viewport=PHONE, motion="reduce", flat=False):
+        context = chromium.new_context(
+            viewport=viewport, locale=locale, device_scale_factor=1, reduced_motion=motion
+        )
+        if flat:
+            context.add_init_script("HTMLCanvasElement.prototype.getContext = () => null")
         contexts.append(context)
         page = context.new_page()
-        page.set_default_timeout(5000)
-        page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+        page.set_default_timeout(15_000)  # There is no graphics card where this runs.
+        page.on("console", lambda m: problems.append(m.text) if m.type == "error" and not flat else None)
         page.on("pageerror", lambda e: problems.append(str(e)))
         page.goto(base + (f"/t/{world.links[person]}" if person else "/"))
-        page.wait_for_function(
-            "document.querySelector('#name-left') && document.querySelector('#note').textContent"
-            if not person
-            else "document.querySelector('#act-tell span').textContent"
-        )
+        playwright.expect(page.locator("#act-tell span" if person else "#note")).not_to_be_empty()
+        page.wait_for_selector(".scene.no-3d" if flat else ".scene.deep")
         return page
 
     yield open_page
@@ -148,17 +152,59 @@ def test_what_is_missing_is_said_before_anything_is_sent(world, visit):
     assert world.store.rounds() == []
 
 
-def test_a_new_ornament_stands_out_until_it_is_opened(world, visit):
-    rid = world.open_round(question="Por que tem um guarda-chuva na geladeira?")
-    world.browser("teo").post(f"/api/rounds/{rid}/guess", data={"text": "Para gelar a chuva"})
-    [manifest] = world.window.lease()
-    world.window.deliver(manifest.round_id, Kind.PHOTO, now() - timedelta(minutes=1), *photo_globe(photo()))
-    nara = visit("nara")
-    nara.click("#hanging .new button")
+@pytest.fixture
+def hung(world):
+    """Hangs one ornament that Nara told and Teo guessed."""
+
+    def hang(kind):
+        rid = world.open_round(question="Por que tem um guarda-chuva na geladeira?")
+        world.browser("teo").post(f"/api/rounds/{rid}/guess", data={"text": "Para gelar a chuva"})
+        [manifest] = world.window.lease()
+        world.window.deliver(manifest.round_id, kind, now() - timedelta(minutes=1), *photo_globe(photo()))
+        return rid
+
+    return hang
+
+
+def test_a_new_ornament_stands_out_until_it_is_opened(visit, hung):
+    rid = hung(Kind.PHOTO)
+    nara = visit("nara", motion="no-preference")
+    nara.click("#hanging .new button", force=True)  # The tree sways, so it is never still.
     assert nara.inner_text("#call") == "Ligar para Teo"
+    nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
     nara.click("#ornament [data-close]")
     playwright.expect(nara.locator("#hanging .new")).to_have_count(0)
     assert nara.locator("#hanging .is-photo").count() == 1
+
+
+def test_a_candle_opens_too(visit, hung):
+    rid = hung(Kind.CANDLE)
+    nara = visit("nara")
+    nara.click("#hanging .is-candle button")
+    nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
+
+
+def test_turning_the_tree_over_an_ornament_does_not_open_it(visit, hung):
+    hung(Kind.HIT)
+    nara = visit("nara")
+    nara.wait_for_timeout(300)
+    box = nara.locator("#hanging .is-hit button").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    nara.mouse.move(x, y)
+    nara.mouse.down()
+    nara.mouse.move(x + 40, y, steps=4)
+    nara.mouse.up()
+    nara.wait_for_timeout(300)
+    assert not nara.locator("#ornament").is_visible()
+    assert abs(nara.locator("#hanging .is-hit button").bounding_box()["x"] - box["x"]) > 10
+
+
+def test_a_phone_without_3d_can_do_everything(visit, hung):
+    hung(Kind.PHOTO)
+    nara = visit("nara", flat=True)
+    assert nara.is_visible(".flat") and nara.is_visible("#hanging img")
+    nara.click("#hanging .is-photo button")
+    assert nara.is_visible("#ornament-cover")
 
 
 BELOW = """() => [...document.querySelectorAll('.act:not([hidden])')]

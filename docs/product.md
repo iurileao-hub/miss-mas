@@ -76,6 +76,10 @@ outlives this app.
 2. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
 3. **Guess.** The clue, one record button, send.
 4. **Ornament.** The 3D scene up close, the call button, and "take it down".
+
+The tree turns with a finger. Everything on it is also a real button that follows it around, so a screen reader or a
+keyboard reaches the same things. An ornament hangs where its present was and never moves to another branch. A phone that
+cannot draw in 3D gets a flat tree with the same buttons, and one that asks for less motion gets a tree that stands still.
 5. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
    an invented pair and opening day already passed. Its voices are synthetic, and the screen says so.
 

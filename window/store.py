@@ -203,7 +203,7 @@ class Store:
         with self.read() as db:
             return db.execute(
                 "SELECT round.*, EXISTS (SELECT 1 FROM upload WHERE round_id = id AND role = 'clue') "
-                "AS has_photo FROM round ORDER BY created_at, id"
+                "AS has_photo FROM round ORDER BY created_at, round.rowid"
             ).fetchall()
 
     def add_guess(self, round_id: UUID, person_id: str, guess: Upload) -> None:

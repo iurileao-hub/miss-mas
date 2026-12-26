@@ -18,6 +18,7 @@ MEDIA = {
     ".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".avif", ".svg",
     ".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".mp4", ".webm", ".mov", ".glb",
 }  # fmt: skip
+FONTS = "window/web/vendor/"
 BOMS = {
     b"\xff\xfe\x00\x00": "utf-32",
     b"\x00\x00\xfe\xff": "utf-32",
@@ -60,7 +61,7 @@ def private_words() -> list[str]:
 
 def problems(name: str, data: bytes, words: list[str]) -> list[str]:
     found = []
-    outside = not name.startswith("sample/")
+    outside = not (name.startswith("sample/") or (name.startswith(FONTS) and name.endswith(".woff2")))
     if Path(name).suffix.lower() in MEDIA and outside:
         found.append(f"media outside sample/: {name}")
     elif b"\0" in data and outside and not any(data.startswith(bom) for bom in BOMS):

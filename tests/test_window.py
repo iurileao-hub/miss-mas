@@ -215,3 +215,11 @@ def test_voices_are_known_by_their_bytes():
     for junk in (b"", b"<html>", b"\x89PNG"):
         with pytest.raises(BadUpload):
             voice_type(junk)
+
+
+def test_an_ornament_keeps_the_place_of_its_present(world):
+    first, second = world.open_round(), world.open_round()
+    seen = lambda: {r["id"]: r["place"] for r in world.browser("nara").get("/api/tree").json()["rounds"]}  # noqa: E731
+    assert seen() == {str(first): 0, str(second): 1}
+    world.open_round()
+    assert seen()[str(second)] == 1

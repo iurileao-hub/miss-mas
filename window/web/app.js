@@ -2,11 +2,13 @@ import { shrink, Voice } from "./voice.js";
 import { lang, onLanguage, startLanguages, suggestLanguage, t } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
-// Where things hang, as percentages of the scene, from the most visible place to the least.
-const PLACES = [[50, 61], [37, 73], [63, 74], [44, 44], [58, 47], [27, 80], [73, 81], [50, 78], [50, 29], [36, 58], [65, 61], [40, 86], [61, 87], [52, 16]];
+// Where things hang when the tree is flat, as percentages of the scene.
+const FLAT = [[48, 58], [32, 72], [66, 70], [42, 40], [60, 46], [50, 76], [26, 80], [74, 80], [52, 28], [36, 55], [64, 60], [40, 84], [60, 84]];
 
 let tree;
 let current;
+let stage = null;
+let globe = null;
 
 async function ask(path, options) {
   let answer;
@@ -37,23 +39,35 @@ function say(key, values) {
 }
 let said = null;
 
-function hang(kind, place, label, picture, action) {
+let things = [];
+
+/** Adds one thing to the tree: a real button, which the 3D tree then follows. */
+function hang(thing, { kind, label, cover, waits = false, fresh = false }, action) {
   const item = document.createElement("li");
   const button = document.createElement("button");
-  item.className = kind;
-  item.style.left = `${place[0]}%`;
-  item.style.top = `${place[1]}%`;
+  item.className = `is-${kind}${kind === "present" || kind === "making" ? ` ${kind}` : ""}${waits ? " mine" : ""}${fresh ? " new" : ""}`;
   button.type = "button";
-  button.setAttribute("aria-label", label);
-  if (picture) {
+  button.setAttribute("aria-label", `${t(label)}: ${thing.question}`);
+  if (cover) {
     const image = new Image();
     image.alt = "";
-    image.src = picture;
+    image.src = cover;
     button.append(image);
   }
   button.addEventListener("click", action);
   item.append(button);
   $("hanging").append(item);
+  things.push({ id: thing.id, place: thing.place, kind, cover, waits, fresh, button });
+}
+
+function arrange() {
+  if (stage) stage.show(things);
+  else if ($("scene").classList.contains("no-3d")) {
+    for (const { place, button } of things) {
+      const [x, y] = FLAT[place % FLAT.length];
+      Object.assign(button.parentElement.style, { left: `${x}%`, top: `${y}%` });
+    }
+  }
 }
 
 function act(id, waits, key, values) {
@@ -68,7 +82,6 @@ function draw() {
   const again = waiting.filter((round) => round.resend);
   const clues = waiting.filter((round) => !round.resend);
   const theirs = tree.rounds.filter((round) => round.waiting_for && round.waiting_for !== me?.id);
-  const making = tree.rounds.filter((round) => round.state === "making");
   const visible = tree.ornaments.filter((ornament) => !ornament.taken_down);
 
   // A lit window means that somebody in that house is expected. Both can be lit at once.
@@ -78,16 +91,17 @@ function draw() {
   $("house-right").classList.toggle("lit", theirs.length > 0);
 
   $("hanging").replaceChildren();
-  const places = PLACES[Symbol.iterator]();
-  const place = () => places.next().value ?? [50, 90];
-  const label = (key, thing) => `${t(key)}: ${thing.question}`;
-  for (const round of waiting) hang("present mine", place(), label("present_label", round), null, () => openGuess(round));
-  for (const ornament of visible.slice(-10).reverse()) {
-    const fresh = !tree.sample && !seen.has(ornament.id);
-    hang(`is-${ornament.kind}${fresh ? " new" : ""}`, place(), label(fresh ? "new_label" : "ornament_label", ornament), ornament.cover, () => openOrnament(ornament));
+  things = [];
+  for (const round of tree.rounds) {
+    if (round.state === "making") hang(round, { kind: "making", label: "making_label" }, () => say("present_making"));
+    else if (round.waiting_for === me.id) hang(round, { kind: "present", label: "present_label", waits: true }, () => openGuess(round));
+    else hang(round, { kind: "present", label: "present_label" }, () => say(round.state === "resend" ? "present_again" : "present_theirs", other));
   }
-  for (const round of theirs) hang("present", place(), label("present_label", round), null, () => say(round.state === "resend" ? "present_again" : "present_theirs", other));
-  for (const round of making) hang("making", place(), label("making_label", round), null, () => say("present_making"));
+  for (const ornament of visible) {
+    const fresh = !tree.sample && !seen.has(ornament.id);
+    hang(ornament, { kind: ornament.kind, label: fresh ? "new_label" : "ornament_label", cover: ornament.cover, fresh }, () => openOrnament(ornament));
+  }
+  arrange();
 
   const unknown = new URLSearchParams(location.search).get("link") === "unknown";
   $("note").hidden = !tree.sample;
@@ -224,11 +238,26 @@ function drawOrnament() {
 
 function openOrnament(ornament) {
   shown = ornament;
+  closer(ornament);
   seen.add(ornament.id);
   localStorage.setItem("seen", JSON.stringify([...seen]));
   drawOrnament();
   $("ornament").showModal();
 }
+
+/** The picture is there at once; the 3D ornament takes its place when it arrives, if it can. */
+async function closer(ornament) {
+  if (!stage) return;
+  try {
+    const { Globe } = await import("./tree/globe.js");
+    globe ??= new Globe($("globe"));
+    await globe.open(ornament);
+  } catch (error) {
+    console.warn("The picture stays:", error);
+  }
+}
+
+$("ornament").addEventListener("close", () => globe?.close());
 
 $("take-down").addEventListener("click", async () => {
   const body = JSON.stringify({ taken_down: !shown.taken_down });
@@ -268,7 +297,10 @@ function send(dialog, work) {
 
 for (const button of document.querySelectorAll("[data-close]")) button.addEventListener("click", () => button.closest("dialog").close());
 $("act-tell").addEventListener("click", openTell);
-for (const dialog of document.querySelectorAll("dialog")) dialog.addEventListener("close", draw);
+for (const dialog of document.querySelectorAll("dialog")) {
+  dialog.addEventListener("close", draw);
+  dialog.addEventListener("toggle", () => stage?.pause(dialog.open));
+}
 onLanguage(() => {
   draw();
   drawTell();
@@ -279,4 +311,18 @@ onLanguage(() => {
 });
 startLanguages();
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && load());
-load();
+
+// The page works before the tree is drawn, and without it.
+async function raise() {
+  try {
+    const { Stage } = await import("./tree/stage.js");
+    stage = new Stage($("scene"), $("stage"));
+    $("scene").classList.add("deep");
+  } catch (error) {
+    console.warn("No 3D here, so the tree is flat:", error);
+    $("scene").classList.add("no-3d");
+  }
+  arrange();
+}
+
+load().then(raise, raise);

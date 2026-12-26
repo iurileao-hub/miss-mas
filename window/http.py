@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.gzip import GZipMiddleware
 
 from shared.contracts import MAX_PHOTO, MAX_QUESTION, MAX_TEXT, MAX_VOICE, Role, State, Strict, now
 from shared.pair import Pair
@@ -101,6 +102,8 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         response.headers.update(HEADERS)
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+        elif request.url.path.startswith("/vendor/"):
+            response.headers["Cache-Control"] = "public, max-age=2592000"
         else:
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
@@ -142,6 +145,8 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         hanging = store.ornaments()
         shown = {o["round_id"] for o in hanging}
         rounds = store.rounds()
+        # A present and the ornament it becomes hang in the same place, today and in January.
+        place = {row["id"]: i for i, row in enumerate(rounds)}
 
         def view(row) -> dict:
             # The list of what may be told. A story, a guess or a transcript is never on it.
@@ -149,6 +154,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             asked = store.asked(row)
             return {
                 "id": row["id"],
+                "place": place[row["id"]],
                 "state": State.MAKING if making else row["state"],
                 "storyteller": row["storyteller_id"],
                 "guesser": row["guesser_id"],
@@ -168,6 +174,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             "ornaments": [
                 {
                     "id": o["round_id"],
+                    "place": place[o["round_id"]],
                     "kind": o["kind"],
                     "storyteller": o["storyteller_id"],
                     "question": o["question"],
@@ -266,5 +273,5 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         return FileResponse(store.files / found["path"], media_type=found["mime"])
 
     app.mount("/sample", StaticFiles(directory=sample / "ornaments", check_dir=False))
-    app.mount("/", StaticFiles(directory=WEB, html=True))
+    app.mount("/", GZipMiddleware(StaticFiles(directory=WEB, html=True), minimum_size=2000))
     return app
