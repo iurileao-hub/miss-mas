@@ -201,6 +201,29 @@ def test_turning_the_tree_over_an_ornament_does_not_open_it(visit, hung):
     assert abs(nara.locator("#hanging .is-hit button").bounding_box()["x"] - box["x"]) > 10
 
 
+def test_what_can_be_seen_can_be_tapped(visit, hung):
+    hung(Kind.HIT)
+    nara = visit("nara")
+    ornament = nara.locator("#hanging .is-hit")
+
+    def turn(distance):
+        nara.mouse.move(20, 330)
+        nara.mouse.down()
+        nara.mouse.move(20 + distance, 330, steps=5)
+        nara.mouse.up()
+        nara.wait_for_timeout(400)
+
+    turn(210)  # Behind the tree, but sticking out at the side.
+    playwright.expect(ornament).to_have_css("opacity", "1")
+    turn(140)  # Right behind it.
+    playwright.expect(ornament).to_have_css("opacity", "0")
+    nara.keyboard.press("Tab")
+    ornament.locator("button").focus()  # The keyboard brings it back to the front.
+    playwright.expect(ornament).to_have_css("opacity", "1")
+    ornament.locator("button").click()
+    assert nara.locator("#ornament").is_visible()
+
+
 def test_a_phone_without_3d_can_do_everything(visit, hung):
     hung(Kind.PHOTO)
     nara = visit("nara", flat=True)

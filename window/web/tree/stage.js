@@ -19,7 +19,7 @@ import {
 import { makeCandle } from "./candle.js";
 import { makeFir } from "./fir.js";
 import { makeBall, makeRoom } from "./glass.js";
-import { clamp, dice, mix, PLACES, TIP, vec } from "./shape.js";
+import { clamp, dice, mix, PLACES, reach, TIP, vec } from "./shape.js";
 import { makeGlow, makeMound, makeTrimmings } from "./trimmings.js";
 
 const SIZE = 0.37;
@@ -147,7 +147,9 @@ export class Stage {
       this.held = true;
     });
     for (const name of ["pointerup", "pointercancel"]) {
-      addEventListener(name, () => {
+      addEventListener(name, (event) => {
+        // A finger that stopped before leaving wants the tree to stay where it is.
+        if (from && (calm.matches || event.timeStamp - from.at > 60)) this.speed = 0;
         from = null;
         this.held = false;
       });
@@ -211,7 +213,7 @@ export class Stage {
     this.dirty = false;
     if (!this.held) {
       if (Math.abs(this.speed) > 1e-5) {
-        this.goal = this.angle += clamp(this.speed, -0.008, 0.008) * step;
+        this.goal = this.angle += clamp(this.speed, -0.004, 0.004) * step;
         this.speed *= 0.94 ** (step / 16);
       } else {
         this.angle = calm.matches ? this.goal : mix(this.angle, this.goal, 1 - 0.9 ** (step / 16));
@@ -249,7 +251,9 @@ export class Stage {
     for (const { body, button } of this.things.values()) {
       body.rotation.y = -turned;
       body.getWorldPosition(at);
-      const front = Math.cos(body.userData.turn + turned) > -0.05;
+      // Behind the tree, but sticking out at the side, it can still be seen, and so it can still be tapped.
+      const { y } = body.position;
+      const front = Math.cos(body.userData.turn + turned) > -0.05 || Math.abs(at.x) > reach(y) * 0.8;
       const size = Math.max(48, ((SIZE * 2) / (this.camera.position.z - at.z) / (2 * this.half)) * height);
       at.project(this.camera);
       const style = button.parentElement.style;
