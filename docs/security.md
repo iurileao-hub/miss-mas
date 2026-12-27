@@ -56,10 +56,12 @@ The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Microphone access is allo
 | Being made | Workshop, plus the providers: Deepgram gets the voices, and Anthropic gets the transcripts, the photo and the brief |
 | Ornament accepted | Deleted from the window. The recordings stay on the workshop's disk, and a copy goes to the pair's Box folder |
 | Opening day | The recordings return to the window, for the pair only |
+| Name and phone number | Window, shown only to the other person. They never reach the workshop |
 | The pair asks to delete | Both Sprites are destroyed. The Box folder is deleted by hand, because the connector cannot delete |
 
 Providers keep data under their own terms. The Claude models we use require 30-day retention. Before real use,
-turn off training on your data at each one, and tell both people where their voices and photos go.
+turn off training on your data at each one. The invitation tells each person where their voice and photos go, and the window
+takes nothing of theirs before they accept it.
 
 ## What never enters this repository
 Names, voices, photos, stories, links or contacts of real people; `pair.toml`; databases; `runs/`; keys and tokens;

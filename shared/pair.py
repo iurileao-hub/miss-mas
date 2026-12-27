@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import AfterValidator, Field, StringConstraints
 
-from shared.contracts import Strict
+from shared.contracts import MAX_NAME, Strict
 
 
 def _known_zone(name: str) -> str:
@@ -18,9 +18,8 @@ def _known_zone(name: str) -> str:
 
 class Person(Strict):
     id: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,30}$")]
-    name: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    name: Annotated[str, StringConstraints(min_length=1, max_length=MAX_NAME)]
     lang: Annotated[str, StringConstraints(pattern=r"^[a-z]{2}(-[A-Z]{2})?$")]
-    contact_url: Annotated[str, StringConstraints(pattern=r"^(https://|tel:\+?)\S+$")]
 
 
 class Pair(Strict):

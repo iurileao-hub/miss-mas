@@ -6,12 +6,10 @@ names = ["Pipoca"]        # up to 20 proper names from your stories, to help tra
 
 [[person]]
 id = "nara"
-name = "Nara"
+name = "Nara"             # what to call this person until they open their link and say so themselves
 lang = "pt-BR"            # the language this person speaks
-contact_url = "https://example.com/call-nara"   # what the call button opens: a wa.me or tel: link
 
 [[person]]
 id = "teo"
 name = "Teo"
 lang = "pt-BR"
-contact_url = "https://example.com/call-teo"

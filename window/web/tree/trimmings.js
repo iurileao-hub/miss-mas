@@ -10,14 +10,12 @@ import {
   Group,
   IcosahedronGeometry,
   InstancedMesh,
-  LatheGeometry,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   Points,
   ShaderMaterial,
   SphereGeometry,
-  Vector2,
 } from "../vendor/three-0.188.0.js";
 import { LIGHTS } from "./fir.js";
 import { around, dice, FOOT, PLACES, reach, TIP, vec } from "./shape.js";
@@ -31,21 +29,21 @@ void main() {
   gl_PointSize = size * scale / -at.z;
 }`;
 const GLOW_COLOR = `
-varying float shine; uniform vec3 color; uniform float halo;
+varying float shine; uniform vec3 color; uniform float halo, power, core;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
-  float a = pow(max(1.0 - d, 0.0), 2.4) * halo + smoothstep(0.13, 0.05, d);
-  gl_FragColor = vec4(mix(color, vec3(1.0, 0.96, 0.84), smoothstep(0.3, 0.0, d)) * shine, a * shine);
+  float a = pow(max(1.0 - d, 0.0), 2.4) * halo + core * smoothstep(0.13, 0.05, d);
+  gl_FragColor = vec4(mix(color, vec3(1.0, 0.96, 0.84), core * smoothstep(0.3, 0.0, d)) * shine, a * shine * power);
   #include <colorspace_fragment>
 }`;
 
-export function makeGlow(points, sizes, color, halo = 0.5) {
+export function makeGlow(points, sizes, color, halo = 0.5, core = 1) {
   const { roll } = dice(8);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(points.flatMap((p) => [p.x, p.y, p.z]), 3));
   geometry.setAttribute("size", new Float32BufferAttribute(sizes, 1));
   geometry.setAttribute("luck", new Float32BufferAttribute(points.map(() => roll()), 1));
-  const uniforms = { time: { value: 0 }, scale: { value: 1 }, color: { value: new Color(color) }, halo: { value: halo } };
+  const uniforms = { time: { value: 0 }, scale: { value: 1 }, color: { value: new Color(color) }, halo: { value: halo }, power: { value: 1 }, core: { value: core } };
   const material = new ShaderMaterial({ vertexShader: GLOW, fragmentShader: GLOW_COLOR, uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending });
   const glow = new Points(geometry, material);
   glow.frustumCulled = false;
@@ -112,7 +110,7 @@ function star() {
   return mesh;
 }
 
-export function makeTrimmings() {
+export function makeTrimmings(lamps) {
   const group = new Group();
   const { popcorn, cranberries } = beads();
   const kernel = new IcosahedronGeometry(1, 0);
@@ -141,12 +139,7 @@ export function makeTrimmings() {
 
   const small = makeGlow(LIGHTS, LIGHTS.map(() => 0.46 + 0.3 * roll()), 0xffa63a, 0.62);
   const halo = makeGlow([vec(0, TIP + 0.16, 0)], [2.6], 0xffa63a, 0.42);
+  small.material.uniforms.power = halo.material.uniforms.power = lamps;
   group.add(small, halo);
   return { group, glows: [small, halo] };
-}
-
-/** The mound of snow the tree stands on. It does not turn with the tree. */
-export function makeMound() {
-  const profile = Array.from({ length: 13 }, (_, i) => new Vector2((0.98 * i) / 12, 0.17 * Math.cos(((i / 12) * Math.PI) / 2) ** 1.3 - 0.02));
-  return new Mesh(new LatheGeometry(profile.reverse(), 48), new MeshStandardMaterial({ color: 0x7f93b8, roughness: 1, envMapIntensity: 0.4 }));
 }

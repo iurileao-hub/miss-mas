@@ -1,6 +1,7 @@
 """The public service. Two people and their tree; for everyone else, the sample tree."""
 
 import json
+import re
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 
-from shared.contracts import MAX_PHOTO, MAX_QUESTION, MAX_TEXT, MAX_VOICE, Role, State, Strict, now
+from shared.contracts import MAX_NAME, MAX_PHOTO, MAX_QUESTION, MAX_TEXT, MAX_VOICE, Role, State, Strict, now
 from shared.pair import Pair
 from window.media import BadUpload, clean_photo, voice_type
 from window.store import NotAllowed, Store, TooMany, Upload
@@ -39,9 +40,30 @@ class Visibility(Strict):
     taken_down: bool
 
 
+class Joining(Strict):
+    name: str
+    phone: str
+
+
 def refuse(status: int, code: str) -> HTTPException:
     """`code` is a word the interface knows how to explain in both languages."""
     return HTTPException(status, code)
+
+
+def phone_number(typed: str, lang: str) -> str:
+    """The number as the whole world dials it. Without a +, a speaker of Brazilian Portuguese is in Brazil."""
+    digits = re.sub(r"\D", "", typed)
+    if not typed.strip().startswith("+"):
+        digits = digits.lstrip("0")
+        if lang == "pt-BR" and len(digits) in (10, 11):
+            digits = "55" + digits
+        if not digits.startswith("55"):
+            raise BadUpload("phone_unclear")
+    # In Brazil: two digits for the area, then nine for a mobile phone or eight for a landline.
+    good = r"55[1-9]{2}(9\d{8}|[2-5]\d{7})" if digits.startswith("55") else r"[1-9]\d{7,14}"
+    if not re.fullmatch(good, digits):
+        raise BadUpload("phone_unclear")
+    return "+" + digits
 
 
 async def spoken_or_written(recording: UploadFile | None, text: str) -> Upload:
@@ -125,7 +147,14 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             raise refuse(404, "not_found")
         return person
 
+    def player(person: Annotated[object, Depends(member)]):
+        # Nobody's voice, photo or words come in before that person has said yes.
+        if not person["joined_at"]:
+            raise refuse(409, "join_first")
+        return person
+
     Visitor, Member = Annotated[object, Depends(visitor)], Annotated[object, Depends(member)]
+    Player = Annotated[object, Depends(player)]
 
     @app.get("/t/{token}")
     def enter(token: str):
@@ -148,6 +177,10 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         # A present and the ornament it becomes hang in the same place, today and in January.
         place = {row["id"]: i for i, row in enumerate(rounds)}
 
+        def card(person) -> dict:
+            shown = {key: person[key] for key in ("id", "name", "phone")}
+            return shown | {"joined": bool(person["joined_at"])}
+
         def view(row) -> dict:
             # The list of what may be told. A story, a guess or a transcript is never on it.
             making = row["state"] in (State.READY, State.MAKING, State.HUNG)
@@ -166,8 +199,8 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
 
         return {
             "sample": False,
-            "me": {"id": me["id"], "name": me["name"], "lang": me["spoken_lang"]},
-            "other": {"id": other["id"], "name": other["name"], "contact_url": other["contact_url"]},
+            "me": {**card(me), "lang": me["spoken_lang"]},
+            "other": card(other),
             "opening_day": pair.opening_day.isoformat(),
             "opened": now() >= pair.opening(),
             "rounds": [view(row) for row in rounds if row["id"] not in shown],
@@ -187,9 +220,16 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             ],
         }
 
+    @app.post("/api/me", status_code=204)
+    def join(me: Member, typed: Joining):
+        name = " ".join(typed.name.split())
+        if not name or len(name) > MAX_NAME:
+            raise BadUpload("name_missing")
+        store.join(me["id"], name, phone_number(typed.phone, me["spoken_lang"]))
+
     @app.post("/api/rounds", status_code=201)
     async def open_round(
-        me: Member,
+        me: Player,
         question: Annotated[str, Form()] = "",
         photo: Annotated[UploadFile | None, File()] = None,
         recording: Annotated[UploadFile | None, File()] = None,
@@ -204,10 +244,12 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         if on_behalf and text.strip():
             # Whoever pastes a written story has read it, and can no longer guess.
             raise BadUpload("on_behalf_needs_voice")
+        other = store.other(me["id"])
+        if on_behalf and not other["joined_at"]:
+            raise refuse(409, "other_not_joined")
         story = await spoken_or_written(recording, text)
         clue = Upload("image/jpeg", clean_photo(await photo.read(MAX_PHOTO + 1))) if photo else None
-        other = store.other(me["id"])["id"]
-        storyteller, guesser = (other, me["id"]) if on_behalf else (me["id"], other)
+        storyteller, guesser = (other["id"], me["id"]) if on_behalf else (me["id"], other["id"])
         return {"id": store.open_round(storyteller, guesser, me["id"], question, clue, story)}
 
     @app.get("/api/rounds/{round_id}/clue")
@@ -220,7 +262,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
     @app.post("/api/rounds/{round_id}/guess", status_code=204)
     async def guess(
         round_id: UUID,
-        me: Member,
+        me: Player,
         recording: Annotated[UploadFile | None, File()] = None,
         text: Annotated[str, Form()] = "",
     ):
@@ -229,7 +271,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
     @app.post("/api/rounds/{round_id}/resend", status_code=204)
     async def resend(
         round_id: UUID,
-        me: Member,
+        me: Player,
         recording: Annotated[UploadFile | None, File()] = None,
         text: Annotated[str, Form()] = "",
     ):

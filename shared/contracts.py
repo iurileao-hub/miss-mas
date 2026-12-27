@@ -9,6 +9,7 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict
 
 UtcTime = Annotated[AwareDatetime, AfterValidator(lambda moment: moment.astimezone(UTC))]
 
+MAX_NAME = 40
 MAX_QUESTION = 140
 MAX_TEXT = 2_000
 MAX_PHOTO = 5_000_000

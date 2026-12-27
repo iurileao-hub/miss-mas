@@ -26,7 +26,7 @@ from shared.pair import Pair
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS person (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, spoken_lang TEXT NOT NULL,
-    link_hash TEXT UNIQUE, contact_url TEXT NOT NULL
+    link_hash TEXT UNIQUE, phone TEXT, joined_at TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS round (
     id TEXT PRIMARY KEY,
@@ -122,12 +122,21 @@ class Store:
             if known and known != {p.id for p in pair.person}:
                 raise NotAllowed("this window already belongs to another pair")
             for p in pair.person:
+                # The name in the settings is only what to call someone who has not joined yet.
                 db.execute(
-                    "INSERT INTO person (id, name, spoken_lang, contact_url) VALUES (?, ?, ?, ?) "
-                    "ON CONFLICT (id) DO UPDATE SET name = excluded.name, "
-                    "spoken_lang = excluded.spoken_lang, contact_url = excluded.contact_url",
-                    (p.id, p.name, p.lang, p.contact_url),
+                    "INSERT INTO person (id, name, spoken_lang) VALUES (?, ?, ?) "
+                    "ON CONFLICT (id) DO UPDATE SET spoken_lang = excluded.spoken_lang, "
+                    "name = CASE WHEN joined_at IS NULL THEN excluded.name ELSE name END",
+                    (p.id, p.name, p.lang),
                 )
+
+    def join(self, person_id: str, name: str, phone: str) -> None:
+        """The person said yes. Later calls only correct the name or the number."""
+        with self.write() as db:
+            db.execute(
+                "UPDATE person SET name = ?, phone = ?, joined_at = COALESCE(joined_at, ?) WHERE id = ?",
+                (name, phone, stamp(now()), person_id),
+            )
 
     def new_link(self, person_id: str) -> str:
         """A new private link. The old one stops working at once, in every browser."""

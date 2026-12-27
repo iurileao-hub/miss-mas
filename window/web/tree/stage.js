@@ -19,8 +19,9 @@ import {
 import { makeCandle } from "./candle.js";
 import { makeFir } from "./fir.js";
 import { makeBall, makeRoom } from "./glass.js";
+import { ground, Land } from "./land.js";
 import { clamp, dice, mix, PLACES, reach, TIP, vec } from "./shape.js";
-import { makeGlow, makeMound, makeTrimmings } from "./trimmings.js";
+import { makeGlow, makeTrimmings } from "./trimmings.js";
 
 const SIZE = 0.37;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -69,9 +70,12 @@ function ornament(thing, ready) {
 }
 
 export class Stage {
-  constructor(box, canvas) {
+  constructor(box, canvas, doors) {
+    // The tree fits the box, and the snow goes on below it, behind the buttons.
     this.box = box;
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+    this.canvas = canvas;
+    this.doors = doors;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.2;
     this.camera = new PerspectiveCamera(30, 1, 0.1, 60);
@@ -83,15 +87,17 @@ export class Stage {
     key.position.set(-2.4, 3.2, 4);
     this.scene.add(key);
 
-    this.fir = makeFir();
-    const trimmings = makeTrimmings();
+    this.lamps = { value: 1 };
+    this.fir = makeFir(this.lamps);
+    const trimmings = makeTrimmings(this.lamps);
+    this.land = new Land(this.lamps);
     this.turning = new Group();
     this.turning.add(this.fir, trimmings.group);
     const { between } = dice(77);
     const flakes = Array.from({ length: 170 }, () => vec(between(-3.2, 3.2), between(0, 6), between(-2.6, 3.2)));
     this.snow = makeGlow(flakes, flakes.map(() => between(0.05, 0.13)), 0xdfe9ff);
-    this.scene.add(this.turning, makeMound(), this.snow);
-    this.glows = [...trimmings.glows, this.snow];
+    this.scene.add(this.turning, this.land.group, this.snow);
+    this.glows = [...trimmings.glows, ...this.land.glows, this.snow];
 
     this.things = new Map();
     this.angle = 0;
@@ -100,7 +106,8 @@ export class Stage {
     this.level = 0;
     this.paused = false;
     this.listen();
-    new ResizeObserver(() => this.fit()).observe(box);
+    const sizes = new ResizeObserver(() => this.fit());
+    for (const seen of [box, canvas.parentElement]) sizes.observe(seen);
     this.fit();
     this.last = performance.now();
     this.slow = [];
@@ -109,9 +116,10 @@ export class Stage {
 
   fit() {
     const { clientWidth: width, clientHeight: height } = this.box;
+    const all = this.canvas.parentElement.clientHeight;
     if (!width || !height) return;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, [2, 1.5, 1.25][this.level]));
-    this.renderer.setSize(width, height, false);
+    this.renderer.setSize(width, all, false);
     this.camera.aspect = width / height;
     // Room for the whole tree, star and lowest branches included, whichever side is short.
     const [tall, wide] = [TIP + 0.78, 4.2];
@@ -120,8 +128,22 @@ export class Stage {
     const middle = tall / 2 - 0.12;
     this.camera.position.set(0, middle + 0.35, far);
     this.camera.lookAt(0, middle, 0);
-    this.camera.updateProjectionMatrix();
+    this.camera.setViewOffset(width, height, 0, 0, width, all);
+    this.camera.updateMatrixWorld();
     this.half = half;
+    this.all = all;
+    const horizon = vec(0, this.camera.position.y, -400).project(this.camera).y;
+    this.land.arrange((z) => (far - z) * half * this.camera.aspect, width / all, (horizon + 1) / 2);
+    // Each house on the page covers the one in the picture, with the name of whoever lives there above the roof.
+    this.land.houses.forEach(({ position: { x, z } }, i) => {
+      const [roof, step] = [1.52, 0].map((up) => vec(x, ground(x, z) + up, z).project(this.camera));
+      const { style, firstElementChild: { nextElementSibling: name } } = this.doors[i];
+      const wide = Math.max(name.offsetWidth, ((roof.y - step.y) / 2) * all * 0.95);
+      const top = ((1 - roof.y) / 2) * all - name.offsetHeight;
+      style.width = `${wide}px`;
+      style.height = `${((1 - step.y) / 2) * all - top}px`;
+      style.transform = `translate(${clamp(((roof.x + 1) / 2) * width - wide / 2, 4, width - wide - 4)}px, ${top}px)`;
+    });
     const scale = (this.renderer.getPixelRatio() * height) / (2 * half);
     for (const glow of this.glows) glow.material.uniforms.scale.value = scale;
     this.dirty = true;
@@ -158,6 +180,23 @@ export class Stage {
     this.box.addEventListener("click", (event) => {
       if (this.moved) event.stopPropagation();
     }, true);
+  }
+
+  homes(...lit) {
+    this.land.light(...lit);
+    this.dirty = true;
+  }
+
+  /** Before the invitation is accepted, the lights on the tree are out. */
+  sleep() {
+    this.lamps.value = 0.04;
+    this.dirty = true;
+  }
+
+  /** And then they come on, once. */
+  wake() {
+    this.waking = true;
+    this.dirty = true;
   }
 
   /** Brings a place to the front by the shortest way around. */
@@ -206,11 +245,15 @@ export class Stage {
       return;
     }
     // Nobody notices more than 30 pictures a second in falling snow, and the battery does.
-    const busy = this.held || Math.abs(this.speed) > 1e-5 || Math.abs(this.goal - this.angle) > 0.002;
+    const busy = this.held || this.waking || Math.abs(this.speed) > 1e-5 || Math.abs(this.goal - this.angle) > 0.002;
     if (!busy && !this.dirty && (calm.matches || time - this.last < 32)) return;
     const step = Math.min(100, time - this.last);
     this.last = time;
     this.dirty = false;
+    if (this.waking) {
+      this.lamps.value = calm.matches ? 1 : Math.min(1, this.lamps.value + step / 2200);
+      this.waking = this.lamps.value < 1;
+    }
     if (!this.held) {
       if (Math.abs(this.speed) > 1e-5) {
         this.goal = this.angle += clamp(this.speed, -0.004, 0.004) * step;
@@ -230,6 +273,7 @@ export class Stage {
 
   move(seconds, step) {
     for (const glow of this.glows) glow.material.uniforms.time.value = seconds;
+    this.land.breathe(seconds);
     const flakes = this.snow.geometry.getAttribute("position");
     for (let i = 0; i < flakes.count; i += 1) {
       const y = flakes.getY(i) - step * 0.00028 * (1 + (i % 5) * 0.2);
@@ -257,7 +301,7 @@ export class Stage {
       const size = Math.max(48, ((SIZE * 2) / (this.camera.position.z - at.z) / (2 * this.half)) * height);
       at.project(this.camera);
       const style = button.parentElement.style;
-      style.transform = `translate(${((at.x + 1) / 2) * width - size / 2}px, ${((1 - at.y) / 2) * height - size / 2}px)`;
+      style.transform = `translate(${((at.x + 1) / 2) * width - size / 2}px, ${((1 - at.y) / 2) * this.all - size / 2}px)`;
       style.width = style.height = `${size}px`;
       style.pointerEvents = front ? "" : "none";
       style.opacity = front ? "" : 0;

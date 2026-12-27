@@ -134,7 +134,6 @@ export class Voices {
     this.saying = document.createElement("p");
     if (text) this.saying.textContent = text;
     this.box.replaceChildren(who, this.saying);
-    this.box.classList.toggle("written", Boolean(text));
     this.box.scrollTop = 0;
     const from = step.from ?? 0;
     this.lines = lines((words ?? []).filter(([, start]) => start >= from && start < (step.to ?? Infinity)));

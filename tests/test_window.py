@@ -8,6 +8,7 @@ from PIL import Image
 
 from shared.contracts import ROUNDS_PER_DAY, Kind, Role, Spoken, now
 from tests.conftest import GLOBE, STORY, VOICE, photo
+from window.http import phone_number
 from window.media import BadUpload, clean_photo, voice_type
 from window.store import NotAllowed
 
@@ -173,6 +174,56 @@ def test_links(world):
     assert world.browser().get("/t/nothing", follow_redirects=False).headers["location"] == "/?link=unknown"
     # The database never holds the link itself.
     assert world.links["teo"].encode() not in b"".join(p.read_bytes() for p in world.home.glob("window.db*"))
+
+
+def test_nothing_comes_in_before_the_person_says_yes(world):
+    rid = world.open_round()
+    world.forget_the_yes("teo")
+    teo = world.browser("teo")
+    before = teo.get("/api/tree").json()
+    assert before["me"]["joined"] is False and before["other"]["joined"] is True
+    for path in ("/api/rounds", f"/api/rounds/{rid}/guess", f"/api/rounds/{rid}/resend"):
+        answer = teo.post(path, data={"question": "?", "text": "Something"})
+        assert (answer.status_code, answer.json()["detail"]) == (409, "join_first"), path
+
+    # Nor can the other person send it in their place.
+    form = {"data": {"question": "?", "on_behalf": "true"}, "files": {"recording": ("voice", VOICE)}}
+    nara = world.browser("nara")
+    assert nara.post("/api/rounds", **form).json()["detail"] == "other_not_joined"
+
+    assert teo.post("/api/me", json={"name": "  Tio   Teo ", "phone": "(11) 90000-0000"}).status_code == 204
+    assert nara.get("/api/tree").json()["other"] == {
+        "id": "teo", "name": "Tio Teo", "phone": "+5511900000000", "joined": True,
+    }  # fmt: skip
+    assert teo.post(f"/api/rounds/{rid}/guess", data={"text": "Something"}).status_code == 204
+    assert nara.post("/api/rounds", **form).status_code == 201
+
+    # Reading the settings again does not bring the old name back.
+    world.store.set_pair(world.pair)
+    assert teo.get("/api/tree").json()["me"]["name"] == "Tio Teo"
+    assert world.browser().post("/api/me", json={"name": "X", "phone": "+12025550123"}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("typed", "lang", "number"),
+    [
+        ("(11) 90000-0000", "pt-BR", "+5511900000000"),
+        ("011 3000 0000", "pt-BR", "+551130000000"),
+        ("55 11 90000 0000", "pt-BR", "+5511900000000"),
+        ("+1 202 555 0123", "pt-BR", "+12025550123"),
+        ("90000-0000", "pt-BR", None),  # no area code
+        ("11 9000-0000", "pt-BR", None),  # a mobile phone that lost a digit
+        ("+55 11 9000-0000", "en-US", None),
+        ("202 555 0123", "en-US", None),  # which country?
+        ("call me", "pt-BR", None),
+    ],
+)
+def test_a_phone_number_becomes_one_the_whole_world_can_dial(typed, lang, number):
+    if number:
+        assert phone_number(typed, lang) == number
+    else:
+        with pytest.raises(BadUpload, match="phone_unclear"):
+            phone_number(typed, lang)
 
 
 def test_every_page_carries_the_headers(world):

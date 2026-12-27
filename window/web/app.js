@@ -89,8 +89,10 @@ function draw() {
   // A lit window means that somebody in that house is expected. Both can be lit at once.
   $("name-left").textContent = me?.name ?? "";
   $("name-right").textContent = other?.name ?? "";
+  $("house-left").disabled = tree.sample;
   $("house-left").classList.toggle("lit", waiting.length > 0);
   $("house-right").classList.toggle("lit", theirs.length > 0);
+  stage?.homes(waiting.length > 0, theirs.length > 0);
 
   $("hanging").replaceChildren();
   things = [];
@@ -111,11 +113,12 @@ function draw() {
   for (const button of document.querySelectorAll(".act")) button.hidden = tree.sample;
   if (!said && tree.ornaments.some((ornament) => ornament.voices)) say("opened");
   if (tree.sample) return;
+  if (!me.joined && !$("welcome").open) invite();
 
   $("act-again").hidden = !again.length;
   if (again.length) act("act-again", true, `again_${again[0].resend}`);
   $("act-guess").disabled = !clues.length;
-  const guessKey = clues.length > 1 ? "guess_many" : clues.length ? "guess_one" : "guess_none";
+  const guessKey = clues.length > 1 ? "guess_many" : clues.length ? "guess_one" : other.joined ? "guess_none" : "not_here_yet";
   act("act-guess", clues.length > 0, guessKey, { ...other, n: clues.length });
   const mineOut = tree.rounds.some((round) => round.storyteller === me.id && round.state === "open");
   act("act-tell", !waiting.length && !mineOut, hasDraft() ? "tell_draft" : mineOut ? "tell_waiting" : "tell_first", other);
@@ -140,6 +143,8 @@ function drawTell() {
     $(id).textContent = t(key + mode, values);
   }
   $("behalf").textContent = t("behalf", values);
+  // Nobody sends the voice of someone who has not said yes.
+  $("behalf").parentElement.hidden = !tree.other.joined;
   tell.querySelector(".photo span").textContent = t(photo ? "change_photo" : "add_photo");
   story.onlyRecordings(fields.on_behalf.checked);
 }
@@ -231,23 +236,24 @@ function drawOrnament() {
   if (!shown) return;
   $("ornament-cover").src = shown.cover;
   $("ornament-question").textContent = shown.question;
-  $("call").hidden = !tree.other?.contact_url;
-  if (tree.other) {
+  const phone = tree.other?.phone;
+  $("reach").hidden = !phone;
+  if (phone) {
     $("call").textContent = t("call", tree.other);
-    $("call").href = tree.other.contact_url;
+    $("call").href = `tel:${phone}`;
+    $("chat").href = `https://wa.me/${phone.slice(1)}`;
   }
   // One thing stands out: the voices, once they are here. A candle still asks for a call first.
   const calls = !shown.voices || shown.kind === "candle";
-  $("ornament").classList.toggle("speaks", Boolean(shown.voices));
-  $("call").className = calls ? "main" : "quiet";
-  $("listen").className = calls && tree.other ? "quiet" : "main";
+  $("call").className = calls ? "main" : "soft";
+  $("listen").className = calls && phone ? "soft" : "main";
   $("take-down").hidden = tree.sample;
   $("take-down").textContent = t(shown.taken_down ? "put_back" : "take_down");
 }
 
 function openOrnament(ornament) {
   shown = ornament;
-  closer(ornament);
+  closer($("ornament"), ornament);
   seen.add(ornament.id);
   localStorage.setItem("seen", JSON.stringify([...seen]));
   drawOrnament();
@@ -256,9 +262,10 @@ function openOrnament(ornament) {
   $("ornament").showModal();
 }
 
-/** The picture is there at once; the 3D ornament takes its place when it arrives, if it can. */
-async function closer(ornament) {
+/** Where 3D works, the picture gives way to the ornament itself. */
+async function closer(screen, ornament) {
   if (!stage) return;
+  screen.prepend($("globe"));
   try {
     const { Globe } = await import("./tree/globe.js");
     globe ??= new Globe($("globe"));
@@ -281,7 +288,63 @@ $("take-down").addEventListener("click", async () => {
   await load();
 });
 
-// Shared by both forms
+// The invitation. The same form corrects the name or the number later.
+
+const joining = $("join").elements;
+const shownPhone = (phone) => (phone ?? "").replace(/^\+55(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3");
+
+function drawWelcome() {
+  const { me, other } = tree ?? {};
+  if (!me) return;
+  $("welcome-title").textContent = t(me.joined ? "rules" : other.joined ? "invited" : "invited_first", other);
+  $("start").textContent = t(me.joined ? "back" : "start");
+  $("join-title").textContent = t(me.joined ? "you" : "join_title");
+  $("join-name").textContent = t("join_name", other);
+  $("join-phone").textContent = t("join_phone", other);
+  $("join-yes").hidden = me.joined;
+  $("welcome-back").hidden = !me.joined;
+  const button = $("join").querySelector("[type=submit]");
+  button.dataset.t = me.joined ? "save" : "agree";
+  button.textContent = t(button.dataset.t);
+}
+
+function turnTo(form) {
+  $("game").hidden = form;
+  $("join").hidden = !form;
+  $(form ? "join-title" : "welcome-title").focus({ preventScroll: true });
+  globe?.fit();
+}
+
+const EXAMPLE = { id: "example", kind: "example" };
+
+function invite() {
+  drawWelcome();
+  turnTo(tree.me.joined);
+  if (tree.me.joined) {
+    joining.name.value = tree.me.name;
+    joining.phone.value = shownPhone(tree.me.phone);
+  }
+  problem($("welcome"));
+  $("welcome").showModal();
+  closer($("welcome"), EXAMPLE);
+}
+
+$("start").addEventListener("click", () => (tree.me.joined ? $("welcome").close() : turnTo(true)));
+$("rules").addEventListener("click", () => turnTo(false));
+$("house-left").addEventListener("click", invite);
+$("welcome").addEventListener("cancel", (event) => !tree.me.joined && event.preventDefault());
+$("welcome").addEventListener("close", () => globe?.close());
+
+send($("welcome"), async () => {
+  const first = !tree.me.joined;
+  const body = JSON.stringify({ name: joining.name.value, phone: joining.phone.value });
+  await ask("/api/me", { method: "POST", body, headers: { "content-type": "application/json" } });
+  Object.assign(tree.me, { joined: true, name: joining.name.value.trim() });
+  if (first) say("joined", tree.me);
+  if (first) stage?.wake();
+});
+
+// Shared by the forms
 
 function problem(dialog, code) {
   const place = dialog.querySelector(".error");
@@ -305,7 +368,7 @@ function send(dialog, work) {
       problem(dialog, error.message);
     }
     button.disabled = false;
-    button.textContent = t("send");
+    button.textContent = t(button.dataset.t);
   });
 }
 
@@ -321,6 +384,7 @@ onLanguage(() => {
   if (said) say(...said);
   drawGuess();
   drawOrnament();
+  drawWelcome();
   for (const place of document.querySelectorAll(".error:not([hidden])")) place.textContent = t(place.dataset.code);
 });
 startLanguages();
@@ -330,13 +394,15 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 async function raise() {
   try {
     const { Stage } = await import("./tree/stage.js");
-    stage = new Stage($("scene"), $("stage"));
+    stage = new Stage($("scene"), $("stage"), [$("house-left"), $("house-right")]);
+    if (tree?.me && !tree.me.joined) stage.sleep();
     $("scene").classList.add("deep");
   } catch (error) {
     console.warn("No 3D here, so the tree is flat:", error);
     $("scene").classList.add("no-3d");
   }
-  arrange();
+  if (tree) draw();
+  if ($("welcome").open) closer($("welcome"), EXAMPLE);
 }
 
 load().then(raise, raise);

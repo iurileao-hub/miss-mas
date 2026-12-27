@@ -31,8 +31,15 @@ float spot(vec3 m, vec3 from, float tight) { return pow(max(dot(m, normalize(nor
 void main() {
   vec3 m = normalize(n) * (gl_FrontFacing ? 1.0 : -1.0);
   float edge = pow(1.0 - abs(dot(m, v)), alpha.z);
-  float light = shine * (spot(m, vec3(-0.9, 1.3, 0.8), 130.0) * 0.9 + spot(m, vec3(1.0, -0.7, 0.6), 50.0) * 0.14 + spot(m, vec3(-0.5, 1.2, 0.3), 14.0) * 0.07);
-  gl_FragColor = vec4(mix(middle, rim, edge) + light, clamp(mix(alpha.x, alpha.y, edge) + light, 0.0, 1.0));
+  // A window reflected as a long curve near the edge, where it never covers what is inside, and a fainter one across.
+  float out_ = length(m.xy), turn = atan(m.y, m.x);
+  float light = smoothstep(0.075, 0.02, abs(out_ - 0.80)) * smoothstep(0.62, 0.30, abs(turn - 2.25)) * 0.85;
+  light += smoothstep(0.05, 0.0, abs(out_ - 0.86)) * smoothstep(0.55, 0.1, abs(turn + 0.75)) * 0.30;
+  light += spot(m, vec3(-0.5, 1.2, 0.3), 14.0) * 0.06;
+  // The small lights of the tree, on the glass.
+  float lamps = spot(m, vec3(1.0, 0.42, -0.55), 900.0) + spot(m, vec3(0.9, -0.25, -0.65), 1400.0) + spot(m, vec3(-1.0, -0.5, -0.45), 1100.0) + spot(m, vec3(0.35, -1.0, -0.5), 1600.0) + spot(m, vec3(-0.95, 0.12, -0.6), 1700.0);
+  light *= shine; lamps = min(lamps, 1.0) * shine;
+  gl_FragColor = vec4(mix(middle, rim, edge) + light + vec3(1.0, 0.66, 0.32) * lamps, clamp(mix(alpha.x, alpha.y, edge) + light + lamps, 0.0, 1.0));
   #include <colorspace_fragment>
 }`;
 
@@ -71,7 +78,10 @@ export function makeBall(kind) {
   cap.position.y = 1.04;
   const ring = new Mesh(new TorusGeometry(0.075, 0.02, 8, 20), brass);
   ring.position.y = 1.18;
-  ball.add(back, front, cap, ring);
+  const collar = new Mesh(new TorusGeometry(0.19, 0.022, 8, 28), brass);
+  collar.position.y = 0.975;
+  collar.rotation.x = Math.PI / 2;
+  ball.add(back, front, cap, ring, collar);
   return ball;
 }
 

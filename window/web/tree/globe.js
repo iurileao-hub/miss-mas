@@ -8,6 +8,7 @@ import {
   Scene,
   WebGLRenderer,
 } from "../vendor/three-0.188.0.js";
+import { Backdrop } from "./backdrop.js";
 import { makeCandle } from "./candle.js";
 import { lightUp, makeBall } from "./glass.js";
 import { clamp, dice, vec } from "./shape.js";
@@ -21,22 +22,23 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export class Globe {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.camera = new PerspectiveCamera(28, 1, 0.1, 20);
-    this.camera.position.set(0, 0.32, 4.5);
-    this.camera.lookAt(0, 0.07, 0);
     this.scene = new Scene();
     lightUp(this.scene, this.renderer);
     this.lamps = this.scene.children.filter((child) => child.isLight).map((lamp) => ({ lamp, full: lamp.intensity }));
     this.lit = new Map();
     this.turning = new Group();
-    this.scene.add(this.turning);
+    this.backdrop = new Backdrop();
+    this.scene.add(this.turning, this.backdrop.group);
     const { between } = dice(9);
     this.flakes = Array.from({ length: 110 }, () => vec().set(between(-1, 1), between(-1, 1), between(-1, 1)).clampLength(0, 1).multiplyScalar(0.8));
     this.snow = makeGlow(this.flakes, this.flakes.map(() => between(0.022, 0.05)), 0xffffff);
     this.snow.renderOrder = 4;
     this.stir = 0;
+    const sizes = new ResizeObserver(() => this.fit());
+    for (const place of document.querySelectorAll(".globe")) sizes.observe(place);
 
     let from = null;
     canvas.addEventListener("pointerdown", (event) => {
@@ -49,6 +51,7 @@ export class Globe {
       this.tilt = clamp(this.tilt + (event.clientY - from.clientY) * 0.005, -0.25, 0.7);
       this.stir = Math.min(1, this.stir + Math.abs(event.clientX - from.clientX) * 0.004);
       from = event;
+      this.dirty = true;
     });
     for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (from = null));
   }
@@ -59,25 +62,52 @@ export class Globe {
     this.ticket = ticket;
     this.angle = 0;
     this.tilt = 0;
+    this.grown = calm.matches ? 1 : 0;
+    this.glows = [];
+    if (ornament.kind !== "candle") {
+      // The empty glass is there at once.
+      this.ball = makeBall(ornament.kind === "hit" ? "gold" : "clear");
+      this.ball.scale.setScalar(GLASS);
+      this.scene.add(this.ball);
+    }
+    this.fit();
+    this.last = performance.now();
+    this.renderer.setAnimationLoop((time) => this.frame(time));
     if (ornament.kind === "candle") {
       const { candle, glow } = makeCandle();
       this.inside = candle;
       this.glows = [glow];
     } else {
-      const { scene } = await new GLTFLoader().loadAsync(ornament.scene);
+      const inside = ornament.kind === "example" ? (await import("./example.js")).makeExample() : (await new GLTFLoader().loadAsync(ornament.scene)).scene;
       if (this.ticket !== ticket) return;
-      this.inside = scene;
+      this.inside = inside;
       this.glows = [this.snow];
-      this.ball = makeBall(ornament.kind === "hit" ? "gold" : "clear");
-      this.ball.scale.setScalar(GLASS);
-      this.scene.add(this.ball);
       if (ornament.kind !== "hit") this.scene.add(this.snow);
     }
     this.turning.add(this.inside);
-    this.wide = 0;
+    this.fit();
     this.canvas.dataset.ready = ornament.id;
-    this.last = performance.now();
-    this.renderer.setAnimationLoop((time) => this.frame(time));
+  }
+
+  /** The ornament goes where the page left room for it, and its surroundings fill the whole screen. */
+  fit() {
+    const place = this.canvas.parentElement?.querySelector(".globe")?.getBoundingClientRect();
+    const all = this.canvas.getBoundingClientRect();
+    if (!place?.height || !all.height) return;
+    const ratio = Math.min(devicePixelRatio, 2);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(all.width, all.height, false);
+    this.dirty = true;
+    this.camera.aspect = place.width / place.height;
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    const far = Math.max(1.34 / half, 1.06 / (half * this.camera.aspect));
+    this.camera.position.set(0, 0.3 + far * 0.055, far);
+    this.camera.lookAt(0, 0.3, 0);
+    this.camera.setViewOffset(place.width, place.height, all.left - place.left, all.top - place.top, all.width, all.height);
+    const { aspect, foot } = this.backdrop.uniforms;
+    aspect.value = all.width / all.height;
+    foot.value = 1 - (2 * (place.bottom - all.top)) / all.height;
+    for (const glow of [...this.glows, this.backdrop.small]) glow.material.uniforms.scale.value = (ratio * place.height) / (2 * half);
   }
 
   /** Lights up the thing with this name, as it is said. A name that is not in the scene lights nothing. */
@@ -119,23 +149,21 @@ export class Globe {
   }
 
   frame(time) {
-    const { clientWidth: width, clientHeight: height } = this.canvas;
-    if (!width) return;
-    const ratio = Math.min(devicePixelRatio, 2);
-    if (this.wide !== width) {
-      this.wide = width;
-      this.renderer.setPixelRatio(ratio);
-      this.renderer.setSize(width, height, false);
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
-      for (const glow of this.glows) glow.material.uniforms.scale.value = (ratio * height) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
-    }
+    // As on the tree: 30 pictures a second are enough for snow, and none at all when nothing moves.
+    const busy = this.dirty || this.stir > 0.01 || (this.inside && this.grown < 1) || [...this.lit.values()].some(({ left }) => left > 0);
+    if (!busy && (calm.matches || time - this.last < 32)) return;
+    this.dirty = false;
     const step = Math.min(100, time - this.last);
     this.last = time;
     const seconds = time / 1000;
     this.shine(step);
     this.turning.rotation.set(this.tilt, this.angle + (calm.matches ? 0 : Math.sin(seconds * 0.5) * 0.22), 0);
-    for (const glow of this.glows) glow.material.uniforms.time.value = calm.matches ? 0 : seconds;
+    if (this.inside && this.grown < 1) this.grown = Math.min(1, this.grown + step / 420);
+    this.turning.scale.setScalar(1 - 0.16 * (1 - this.grown) ** 3);
+    const { shift, time: now } = this.backdrop.uniforms;
+    shift.value = Math.sin(this.turning.rotation.y) * 0.05;
+    now.value = calm.matches ? 0 : seconds;
+    for (const glow of [...this.glows, this.backdrop.small]) glow.material.uniforms.time.value = now.value;
     if (!calm.matches || this.stir > 0.01) {
       // Turning the globe stirs the snow, which then settles.
       this.stir *= 0.985 ** (step / 16);
@@ -150,14 +178,18 @@ export class Globe {
       at.needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);
+    this.canvas.dataset.drawn = "";
   }
 
   close() {
     this.ticket = null;
     this.renderer.setAnimationLoop(null);
     delete this.canvas.dataset.ready;
+    delete this.canvas.dataset.drawn;
     this.lit.clear();
     this.dim(1);
+    if (this.ball) this.scene.remove(this.ball);
+    this.ball = null;
     if (!this.inside) return;
     this.inside.traverse((node) => {
       node.geometry?.dispose();
@@ -166,7 +198,6 @@ export class Globe {
     });
     this.turning.remove(this.inside);
     this.scene.remove(this.snow);
-    if (this.ball) this.scene.remove(this.ball);
-    this.inside = this.ball = null;
+    this.inside = null;
   }
 }

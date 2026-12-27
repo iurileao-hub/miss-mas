@@ -19,6 +19,7 @@ PAIR = load_pair(ROOT / "ops" / "pair.example.toml")
 STORY = "I hid the umbrella in the fridge because the cat was afraid of it"
 GLOBE = photo_globe(None)
 VOICE = b"OggS" + b"\0" * 200
+PHONE = "+12025550123"  # Reserved for fiction, like every 555-01xx number.
 
 
 def photo(size=(640, 480), **save) -> bytes:
@@ -45,6 +46,8 @@ class World:
         self.store = Store(home)
         self.store.set_pair(pair)
         self.links = {p.id: self.store.new_link(p.id) for p in pair.person}
+        for p in pair.person:
+            self.store.join(p.id, p.name, PHONE)
         self.public = http.create_app(self.store, pair, ROOT / "sample")
         self.handoff = TestClient(handoff.create_app(self.store), base_url="http://handoff")
 
@@ -61,6 +64,12 @@ class World:
         answer = self.browser("nara").post("/api/rounds", data=fields, files=files)
         assert answer.status_code == 201, answer.text
         return answer.json()["id"]
+
+    def forget_the_yes(self, *people: str) -> None:
+        """Puts these people back to before they accepted the invitation."""
+        with self.store.write() as db:
+            for person in people:
+                db.execute("UPDATE person SET joined_at = NULL, phone = NULL WHERE id = ?", (person,))
 
     @property
     def window(self) -> Window:

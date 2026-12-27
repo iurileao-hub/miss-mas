@@ -70,17 +70,22 @@ outlives this app.
 | Anthropic | Reads the guess against the truth, builds the ornament, looks at it, and retouches it |
 
 ## Screens
-1. **Tree.** Turns with a finger. Ornaments and wrapped presents. Below it, always in the same place, the two things a person
+1. **Invitation.** What a private link opens the first time: who sent it, the game in two sentences and one example with its
+   ornament, and then a name, a phone number and a yes. It says which services the voice and the photos go through, and the
+   button that accepts says so. The tree is dark behind it, and its lights come on with the yes. Later, a tap on their own house
+   brings the person back here to correct the name or the number, or to read the rules again.
+2. **Tree.** Turns with a finger. Ornaments and wrapped presents. Below it, always in the same place, the two things a person
    can do: **Make my guess** and **Tell a story**. Each says how it stands: "Nara left you a clue", "Teo hasn't guessed yours
    yet". Doing one never hides the other. A lit window means that somebody in that house is expected; both can be lit.
-2. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
-3. **Guess.** The clue, one record button, send.
-4. **Ornament.** The 3D scene up close, the call button, and "take it down".
+3. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
+4. **Guess.** The clue, one record button, send.
+5. **Ornament.** The 3D scene up close, hanging from its branch in front of the lights of the tree, a button to call, another for
+   WhatsApp, and "take it down".
 
 The tree turns with a finger. Everything on it is also a real button that follows it around, so a screen reader or a
 keyboard reaches the same things. An ornament hangs where its present was and never moves to another branch. A phone that
 cannot draw in 3D gets a flat tree with the same buttons, and one that asks for less motion gets a tree that stands still.
-5. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
+6. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
    an invented pair and opening day already passed. Its voices are synthetic, and the screen says so.
 
 ## Rules for the interface
@@ -90,9 +95,11 @@ cannot draw in 3D gets a flat tree with the same buttons, and one that asks for 
 - Both actions fit on the first screen of an ordinary phone, without scrolling.
 - Text at least 18 px, touch targets at least 48 px.
 - No account and no password. Each person has a private link.
+- Nobody's voice, photo or words come in before that person has said yes, not even sent by the other one.
 - Brazilian Portuguese and English, with a `PT | EN` switch visible on every screen. The phone remembers the choice. A
   private link starts in that person's language, and the sample tree in the visitor's.
 - The switch changes the interface, never what people said or wrote.
+- Every light in the picture has a source: the lamps on the tree, a lit window, the sky.
 - It must work on a mid-range phone, on mobile data.
 
 ## It will never

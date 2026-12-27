@@ -20,6 +20,8 @@ from workshop.photo_globe import photo_globe
 playwright = pytest.importorskip("playwright.sync_api")
 import uvicorn  # noqa: E402
 
+playwright.expect.set_options(timeout=15_000)  # There is no graphics card where this runs.
+
 # What is left of an ordinary phone between the bars of its browser.
 PHONE = {"width": 390, "height": 664}
 FLAGS = [
@@ -53,8 +55,10 @@ def visit(world, chromium, request):
             context.add_init_script("HTMLCanvasElement.prototype.getContext = () => null")
         contexts.append(context)
         page = context.new_page()
-        page.set_default_timeout(15_000)  # There is no graphics card where this runs.
-        page.on("console", lambda m: problems.append(m.text) if m.type == "error" and not flat else None)
+        page.set_default_timeout(15_000)
+        # A 422 is the window saying what is wrong with what was typed.
+        wrong = lambda m: m.type == "error" and not flat and "422" not in m.text  # noqa: E731
+        page.on("console", lambda m: problems.append(m.text) if wrong(m) else None)
         page.on("request", lambda r: asked.append(r.url) if asked is not None else None)
         page.on("pageerror", lambda e: problems.append(str(e)))
         page.goto(base + (f"/t/{world.links[person]}" if person else "/"))
@@ -294,7 +298,7 @@ def test_a_candle_still_asks_for_a_call_first(world, visit, hung):
     world.window.give_voice(rid, Spoken.STORY, now(), {"text": "Senti sua falta."}, None)
     nara = visit("nara")
     nara.click("#hanging .is-candle button")
-    playwright.expect(nara.locator("#listen")).to_have_class("quiet")
+    playwright.expect(nara.locator("#listen")).to_have_class("soft")
     playwright.expect(nara.locator("#call")).to_have_class("main")
     nara.click("#listen")
     playwright.expect(nara.locator("#said")).to_contain_text("Senti sua falta.")
@@ -382,6 +386,57 @@ def test_text_and_targets_are_big_enough_everywhere(world, visit, width):
         assert page.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}, opened
         if opened:
             page.click("dialog[open] [data-close]")
+
+
+def test_the_invitation_explains_the_game_and_asks_for_a_yes(world, visit):
+    world.forget_the_yes("nara")
+    nara = visit("nara")
+    assert "Teo convidou você" in nara.inner_text("#welcome-title")
+    nara.wait_for_selector("#globe[data-ready=example]")
+    nara.keyboard.press("Escape")
+    assert nara.is_visible("#start")
+    assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
+    nara.click("#start")
+    assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
+
+    # What she typed survives a change of language, and a wrong number says so without losing the name.
+    nara.fill("#join [name=name]", "Tia Nara")
+    nara.fill("#join [name=phone]", "90000-0000")
+    nara.click("#welcome [data-lang=en]")
+    assert nara.inner_text("#join [type=submit]") == "I agree, let's play"
+    nara.click("#welcome [data-lang=pt]")
+    nara.click("#join [type=submit]")
+    playwright.expect(nara.locator("#join .error")).to_contain_text("DDD")
+    assert not world.store.person_by_link(world.links["nara"])["joined_at"]
+    nara.fill("#join [name=phone]", "(11) 90000-0000")
+    nara.click("#join [type=submit]")
+    nara.wait_for_selector("#welcome", state="hidden")
+    assert "Tia Nara" in nara.inner_text("#status") and nara.inner_text("#name-left") == "Tia Nara"
+
+    # The house is where she corrects it later.
+    nara.click("#house-left")
+    assert nara.input_value("#join [name=phone]") == "(11) 90000-0000"
+    nara.fill("#join [name=name]", "Nara")
+    nara.click("#join [type=submit]")
+    nara.wait_for_selector("#welcome", state="hidden")
+    assert nara.inner_text("#name-left") == "Nara"
+
+
+def test_nobody_sends_the_voice_of_someone_who_has_not_said_yes(world, visit):
+    world.forget_the_yes("nara")
+    teo = visit("teo")
+    assert "Nara ainda não abriu o convite" in teo.inner_text("#act-guess span")
+    teo.click("#act-tell")
+    assert not teo.is_visible("#behalf")
+
+
+def test_the_button_to_guess_is_there_without_scrolling(world, visit):
+    world.open_round(files={"photo": ("clue.jpg", photo((1200, 1500)), "image/jpeg")})
+    teo = visit("teo")
+    teo.click("#act-guess")
+    teo.wait_for_function("() => document.querySelector('#clue-photo').naturalWidth > 0")
+    button = teo.locator("#guess .record").bounding_box()
+    assert button["y"] + button["height"] <= PHONE["height"]
 
 
 def test_a_stranger_sees_the_sample_tree_and_cannot_act(world, visit):

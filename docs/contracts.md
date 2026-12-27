@@ -18,7 +18,7 @@ The Pydantic models in `shared/` implement this page. If they disagree, fix one 
 ## Data in the window (SQLite)
 | Table | Fields |
 |---|---|
-| `person` | `id`, `name`, `spoken_lang`, `link_hash`, `contact_url` |
+| `person` | `id`, `name`, `spoken_lang`, `link_hash`, `phone`, `joined_at` |
 | `round` | `id`, `storyteller_id`, `guesser_id`, `state`, `resend_what`, `question`, `created_at`, `leased_until`, `attempts`, `opened_by` |
 | `upload` | `round_id`, `role` (`clue`, `story`, `guess`), `path`, `mime`, `bytes`, `text` |
 | `ornament` | `round_id`, `kind`, `visible_from`, `taken_down`, `path_scene`, `path_cover` |
@@ -28,8 +28,12 @@ Ids are random UUIDs. Times are stored in UTC. `spoken_lang` drives transcriptio
 The `PT | EN` switch is saved on the phone and never changes it.
 
 ## Pair settings
-`pair.toml` lives outside the repository. `ops/pair.example.toml` shows its shape: the two names, languages and
-contact links, the timezone, the opening day, and up to 20 proper names that help transcription.
+`pair.toml` lives outside the repository. `ops/pair.example.toml` shows its shape: the two people's languages and what to
+call each one until they say so themselves, the timezone, the opening day, and up to 20 proper names that help transcription.
+
+Each person gives their own name and phone number on the invitation, and `joined_at` is when they first said yes. From then on
+the name in `pair.toml` no longer counts. The number is kept as `+` and digits. Without a `+`, it is read as Brazilian for
+someone whose language is `pt-BR`, and refused for anyone else.
 
 ## Commands
 | Command | Where | Does |
@@ -49,7 +53,8 @@ languages.
 | `GET /` | Sample tree | No cookie needed |
 | `GET /t/{token}` | Sets the cookie and opens the pair's tree | Changes nothing else, so link previews are harmless |
 | `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript. `waiting_for` says who has to act. An ornament delivered before its morning still reads `making` |
-| `POST /api/rounds` | Opens a round | Clue and story in one request. With `on_behalf`, the story must be a recording |
+| `POST /api/me` | Says yes to the invitation, with a name and a phone number | Repeating it corrects them. Until then, every other write answers `409 join_first` |
+| `POST /api/rounds` | Opens a round | Clue and story in one request. With `on_behalf`, the story must be a recording, and the other person must have joined |
 | `GET /api/rounds/{id}/clue` | The clue | Only the pair |
 | `POST /api/rounds/{id}/guess` | Records the guess | Only the guesser, only in `open`, only once |
 | `POST /api/rounds/{id}/resend` | Replaces the unclear recording | Only the person asked, only in `resend` |

@@ -1,7 +1,6 @@
 // The green part: one sprig, drawn thousands of times, each lit once by the small lights around it.
 import {
   BufferAttribute,
-  Color,
   DoubleSide,
   Float32BufferAttribute,
   InstancedBufferAttribute,
@@ -24,14 +23,15 @@ export const LIGHTS = (() => {
   });
 })();
 
-function warmth(point) {
+/** How much of these lights reaches a point. */
+export const warmthOf = (lights) => (point) => {
   let sum = 0;
-  for (const light of LIGHTS) {
+  for (const light of lights) {
     const far = point.distanceToSquared(light);
     if (far < 0.4) sum += (1 - far / 0.4) ** 2 / (1 + far * 38);
   }
   return sum;
-}
+};
 
 /** Needles along a stem of length one: a triangle each. */
 function sprig() {
@@ -60,11 +60,10 @@ function sprig() {
   return { position, tip, across };
 }
 
-function sprigs() {
-  const place = [];
-  const turn = [];
-  const look = [];
-  const { roll, between } = dice(23);
+/** Collects sprigs: where each one is, how it is turned, and how it is lit. */
+export function planter(warmth) {
+  const [place, turn, look] = [[], [], []];
+  const { roll } = dice(24);
   const matrix = new Matrix4();
   const rotation = new Quaternion();
   const [x, y, z] = [vec(), vec(), vec()];
@@ -78,6 +77,12 @@ function sprigs() {
     turn.push(rotation.x, rotation.y, rotation.z, rotation.w);
     look.push(outer, roll(), warmth(from), warmth(from.clone().addScaledVector(z, size)));
   };
+  return { grow, planted: { place, turn, look } };
+}
+
+function sprigs() {
+  const { roll, between } = dice(23);
+  const { grow, planted } = planter(warmthOf(LIGHTS));
 
   const levels = 23;
   for (let level = 0; level < levels; level += 1) {
@@ -119,12 +124,12 @@ function sprigs() {
     grow(around(angle, reach(height) * between(0.4, 0.58), height), around(angle, 1, between(-0.5, 0.25)), vec(0, 1, 0), between(0.26, 0.4) * (0.5 + 0.35 * reach(height)), 0.1);
   }
   for (let i = 0; i < 10; i += 1) grow(vec(0, TIP - 0.36 + 0.03 * i, 0), around(i * 0.7, 0.42, 1), around(i * 0.7, 1, 0), 0.19, 1);
-  return { place, turn, look };
+  return planted;
 }
 
 const VERTEX = `
 attribute float tip; attribute vec4 place, turn, look; varying vec3 color;
-uniform float frost;
+uniform float frost, lamps;
 vec3 rotate(vec3 v) { return v + 2.0 * cross(turn.xyz, cross(turn.xyz, v) + turn.w * v); }
 void main() {
   vec3 at = place.xyz + rotate(position * place.w);
@@ -139,7 +144,7 @@ void main() {
   vec3 night = vec3(0.20, 0.32, 0.56) * (0.55 + 0.45 * out_.y);
   float lamp = mix(look.z, look.w, tip);
   color = needle * open * (night * 1.5 + vec3(1.0, 0.90, 0.76) * key * 1.7);
-  color += (needle * 1.2 + vec3(0.040, 0.034, 0.012)) * vec3(1.0, 0.66, 0.30) * pow(lamp, 1.6) * mix(0.75, 1.0, edge) * 5.0;
+  color += (needle * 1.5 + vec3(0.030, 0.024, 0.008)) * vec3(1.0, 0.62, 0.26) * pow(lamp, 1.6) * mix(0.7, 1.0, edge) * 4.2 * lamps;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
 }`;
 const FRAGMENT = `
@@ -150,9 +155,11 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function makeFir() {
+export const makeFir = (lamps) => needles(sprigs(), lamps);
+
+/** Draws every sprig at once. `lamps` says how strong the small lights are now. */
+export function needles({ place, turn, look }, lamps) {
   const shape = sprig();
-  const { place, turn, look } = sprigs();
   const count = place.length / 4;
   // Shuffled, so that drawing fewer of them thins the tree evenly instead of cutting a piece off.
   const { roll } = dice(3);
@@ -171,7 +178,7 @@ export function makeFir() {
   geometry.setAttribute("turn", shuffled(turn));
   geometry.setAttribute("look", shuffled(look));
   geometry.instanceCount = count;
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide, uniforms: { frost: { value: 0.85 } } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide, uniforms: { frost: { value: 0.85 }, lamps } });
   const fir = new Mesh(geometry, material);
   fir.frustumCulled = false;
   fir.userData.thin = (part) => {
@@ -180,5 +187,3 @@ export function makeFir() {
   fir.userData.count = count;
   return fir;
 }
-
-export const BARK = new Color(0x3a2418);
