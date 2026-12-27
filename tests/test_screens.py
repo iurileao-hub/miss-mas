@@ -4,6 +4,7 @@ With SHOTS=folder, each test also leaves a picture there.
 """
 
 import io
+import json
 import os
 import threading
 import time
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from shared.contracts import Kind, Spoken, now
-from tests.conftest import photo
+from tests.conftest import ROOT, photo
 from workshop.photo_globe import photo_globe
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -664,3 +665,19 @@ def test_a_stranger_sees_the_sample_tree_and_cannot_act(world, visit):
     assert "made up" in page.inner_text("#note")
     assert not page.locator(".act:visible").count()
     assert "Private question" not in page.content()
+
+    # Whoever arrives here has never heard of the game, and nobody asks them for anything.
+    page.wait_for_selector(".scene.deep")
+    page.click("#sample-rules")
+    for _ in range(5):
+        page.click("#start")
+    page.wait_for_selector("#welcome", state="hidden")
+    assert not page.is_visible("#join")
+
+    # Every ornament of the sample opens, and says who is speaking.
+    tree = json.loads((ROOT / "sample/tree.json").read_text("utf-8"))
+    assert page.locator("#hanging li").count() == len(tree["ornaments"]) > 0
+    page.evaluate("document.querySelector('#hanging button').click()")
+    page.wait_for_selector("#globe[data-ready]")
+    page.click("#listen")
+    assert tree["other"]["name"] in page.inner_text("#said") or tree["me"]["name"] in page.inner_text("#said")

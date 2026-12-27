@@ -78,7 +78,7 @@ outlives this app.
    button that accepts says so. The tree is dark behind it, and its lights come on with the yes. Later, a tap on their own house
    brings the person back here to correct the name or the number, or to read the rules again.
 2. **Tree.** Turns with a finger. Ornaments and wrapped presents. Below it, always in the same place, the two things a person
-   can do: **Make my guess** and **Tell a story**. Each says how it stands: "Nara left you a clue", "Teo hasn't guessed yours
+   can do: **Make a guess** and **Tell a story**. Each says how it stands: "Nara left you a clue", "Teo hasn't guessed yours
    yet". Doing one never hides the other. What was taken down is listed under them, and can be put back. A lit window means that somebody in that house is expected; both can be lit.
 3. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
 4. **Guess.** The clue, one record button, send.
@@ -89,7 +89,8 @@ The tree turns with a finger. Everything on it is also a real button that follow
 keyboard reaches the same things. An ornament hangs where its present was and never moves to another branch. A phone that
 cannot draw in 3D, or that stops doing it halfway, gets a flat tree with the same buttons, and one that asks for less motion gets a tree that stands still.
 6. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
-   an invented pair and opening day already passed. Its voices are synthetic, and the screen says so.
+   an invented pair and opening day already passed. The screen says that these people are made up, and a button tells the game
+   to whoever arrives without knowing it. [`sample/README.md`](../sample/README.md) tells how that tree was made.
 
 ## Rules for the interface
 - Red marks what waits for this person, and nothing else asks for attention.

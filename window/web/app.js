@@ -31,7 +31,7 @@ async function refresh() {
     const next = await ask("/api/tree");
     if (JSON.stringify(next) === JSON.stringify(tree)) return;
     tree = next;
-    if (tree.me) suggestLanguage(tree.me.lang);
+    if (tree.me && !tree.sample) suggestLanguage(tree.me.lang);
     if (said?.[0] === "no_tree") say();
     draw();
   } catch {
@@ -137,6 +137,7 @@ function draw() {
   $("note").hidden = !tree.sample;
   $("note").textContent = tree.sample ? t(unknown ? "unknown_link" : "sample") : "";
   for (const button of document.querySelectorAll(".act")) button.hidden = tree.sample;
+  $("sample-rules").hidden = !(tree.sample && me);
   if (!said && visible.some((ornament) => ornament.voices)) say("opened");
   if (tree.sample) return;
   if (!me.joined && !$("welcome").open) invite();
@@ -360,7 +361,7 @@ function drawWelcome() {
   const { me, other } = tree ?? {};
   if (!me) return;
   const values = { ...other, day: openingDay() };
-  const late = beat === LAST && tree.opened ? "_late" : "";
+  const late = beat === LAST && tree.opened && !tree.sample ? "_late" : "";
   const invited = me.joined ? "rules" : other.joined ? "invited" : "invited_first";
   $("welcome-title").textContent = t(beat ? `beat_title_${beat}${late}` : invited, values);
   $("beat-said").hidden = beat === 0 || beat === LAST;
@@ -398,8 +399,9 @@ const EXAMPLE = { id: "example", kind: "example" };
 
 function invite() {
   beat = 0;
-  turnTo(tree.me.joined ? LAST + 1 : 0);
-  if (tree.me.joined) {
+  const form = tree.me.joined && !tree.sample;
+  turnTo(form ? LAST + 1 : 0);
+  if (form) {
     joining.name.value = tree.me.name;
     joining.phone.value = shownPhone(tree.me);
   }
@@ -410,6 +412,7 @@ function invite() {
 
 $("start").addEventListener("click", () => (beat === LAST && tree.me.joined ? $("welcome").close() : turnTo(beat + 1)));
 $("rules").addEventListener("click", () => turnTo(0));
+$("sample-rules").addEventListener("click", invite);
 $("house-left").addEventListener("click", invite);
 $("welcome").addEventListener("cancel", (event) => !tree.me.joined && event.preventDefault());
 $("welcome").addEventListener("close", () => globe?.close());

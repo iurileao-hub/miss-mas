@@ -1,1 +1,175 @@
-{"sample": true, "me": null, "other": null, "opening_day": "2026-12-25", "opened": true, "rounds": [], "ornaments": []}
+{
+ "sample": true,
+ "me": {
+  "id": "nell",
+  "name": "Nell",
+  "phone": null,
+  "joined": true,
+  "lang": "en-US"
+ },
+ "other": {
+  "id": "walt",
+  "name": "Grandpa",
+  "phone": null,
+  "joined": true
+ },
+ "opening_day": "2027-01-06",
+ "opened": true,
+ "rounds": [],
+ "ornaments": [
+  {
+   "id": "01",
+   "place": 0,
+   "kind": "miss",
+   "storyteller": "walt",
+   "question": "What gave me the same high note, once a minute, for three days?",
+   "taken_down": false,
+   "scene": "/sample/01/scene.glb",
+   "cover": "/sample/01/cover.webp",
+   "voices": "/sample/01/voices.json"
+  },
+  {
+   "id": "02",
+   "place": 1,
+   "kind": "hit",
+   "storyteller": "nell",
+   "question": "What got down on its knees for me on Tuesday, at seven in the morning?",
+   "taken_down": false,
+   "scene": "/sample/02/scene.glb",
+   "cover": "/sample/02/cover.webp",
+   "voices": "/sample/02/voices.json"
+  },
+  {
+   "id": "03",
+   "place": 2,
+   "kind": "miss",
+   "storyteller": "walt",
+   "question": "What held up the Saturday ferry for nine minutes?",
+   "taken_down": false,
+   "scene": "/sample/03/scene.glb",
+   "cover": "/sample/03/cover.webp",
+   "voices": "/sample/03/voices.json"
+  },
+  {
+   "id": "04",
+   "place": 3,
+   "kind": "miss",
+   "storyteller": "nell",
+   "question": "What was thumping around in dryer number six with my apron on Friday morning?",
+   "taken_down": false,
+   "scene": "/sample/04/scene.glb",
+   "cover": "/sample/04/cover.webp",
+   "voices": "/sample/04/voices.json"
+  },
+  {
+   "id": "05",
+   "place": 4,
+   "kind": "hit",
+   "storyteller": "walt",
+   "question": "What came in from the cold, stood by my stove, and then took a seat?",
+   "taken_down": false,
+   "scene": "/sample/05/scene.glb",
+   "cover": "/sample/05/cover.webp",
+   "voices": "/sample/05/voices.json"
+  },
+  {
+   "id": "06",
+   "place": 5,
+   "kind": "hit",
+   "storyteller": "nell",
+   "question": "What did I take for two people in furry boots at five this morning?",
+   "taken_down": false,
+   "scene": "/sample/06/scene.glb",
+   "cover": "/sample/06/cover.webp",
+   "voices": "/sample/06/voices.json"
+  },
+  {
+   "id": "07",
+   "place": 6,
+   "kind": "miss",
+   "storyteller": "walt",
+   "question": "I took half a piano apart looking for a buzz. What was buzzing?",
+   "taken_down": false,
+   "scene": "/sample/07/scene.glb",
+   "cover": "/sample/07/cover.webp",
+   "voices": "/sample/07/voices.json"
+  },
+  {
+   "id": "08",
+   "place": 7,
+   "kind": "miss",
+   "storyteller": "nell",
+   "question": "",
+   "taken_down": false,
+   "scene": "/sample/08/scene.glb",
+   "cover": "/sample/08/cover.webp",
+   "voices": "/sample/08/voices.json"
+  },
+  {
+   "id": "09",
+   "place": 8,
+   "kind": "miss",
+   "storyteller": "walt",
+   "question": "Who got three carols at my front door last night, and never clapped?",
+   "taken_down": false,
+   "scene": "/sample/09/scene.glb",
+   "cover": "/sample/09/cover.webp",
+   "voices": "/sample/09/voices.json"
+  },
+  {
+   "id": "10",
+   "place": 9,
+   "kind": "miss",
+   "storyteller": "nell",
+   "question": "What was the light under your piano, the summer I was seven?",
+   "taken_down": false,
+   "scene": "/sample/10/scene.glb",
+   "cover": "/sample/10/cover.webp",
+   "voices": "/sample/10/voices.json"
+  },
+  {
+   "id": "11",
+   "place": 10,
+   "kind": "candle",
+   "storyteller": "walt",
+   "question": "What did I count twice in the shed this morning?",
+   "taken_down": false,
+   "scene": "/sample/11/scene.glb",
+   "cover": "/sample/11/cover.webp",
+   "voices": "/sample/11/voices.json"
+  },
+  {
+   "id": "12",
+   "place": 11,
+   "kind": "hit",
+   "storyteller": "nell",
+   "question": "",
+   "taken_down": false,
+   "scene": "/sample/12/scene.glb",
+   "cover": "/sample/12/cover.webp",
+   "voices": "/sample/12/voices.json"
+  },
+  {
+   "id": "13",
+   "place": 12,
+   "kind": "miss",
+   "storyteller": "walt",
+   "question": "What kept my feet warm on Christmas night?",
+   "taken_down": false,
+   "scene": "/sample/13/scene.glb",
+   "cover": "/sample/13/cover.webp",
+   "voices": "/sample/13/voices.json"
+  },
+  {
+   "id": "14",
+   "place": 13,
+   "kind": "candle",
+   "storyteller": "nell",
+   "question": "What made a whole train carriage whisper, four winters ago?",
+   "taken_down": false,
+   "scene": "/sample/14/scene.glb",
+   "cover": "/sample/14/cover.webp",
+   "voices": "/sample/14/voices.json"
+  }
+ ]
+}

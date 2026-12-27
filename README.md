@@ -8,8 +8,12 @@ and has to guess. Overnight, a small AI workshop turns the gap between the guess
 
 The ornament never explains itself. To find out what it means, you have to call.
 
-> **Status:** being built during the Fly.io [Hack-mas](https://fly.io/hackmas/), December 26, 2026 to January 1, 2027. A round
-> already goes from clue to ornament on its own. Still missing: the ornaments of the sample tree.
+> **Status:** being built during the Fly.io [Hack-mas](https://fly.io/hackmas/), December 26, 2026 to January 1, 2027. Rounds go
+> from clue to ornament on their own, every night.
+
+## See it
+Open the [sample tree](https://miss-mas-brjh5.sprites.app), tap an ornament and listen. Then read
+[the week behind it](sample/README.md): two Claudes played the game for seven days, and nothing was picked or played twice.
 
 ## How it works
 ```

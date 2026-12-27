@@ -42,6 +42,7 @@ h2 { font-size: 27px; line-height: 1.16; text-wrap: balance; }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 #tree:has(.deep) #stage { opacity: 1; transition: opacity 0.8s; }
 .note { position: absolute; z-index: 2; top: 66px; inset-inline: 0; padding: 0 24px; text-align: center; text-shadow: 0 1px 6px #000; }
+@media (min-width: 46em) { .note { inset-inline: 0 auto; padding: 0 18px; } }
 /* The tree takes whatever height the two actions leave. */
 .scene { position: relative; flex: 1 1 0; min-height: 300px; overflow: hidden; touch-action: pan-y; user-select: none; background: linear-gradient(#0b1430, #1d3a78 48%, #3b62a4 70%); }
 .scene.deep { background: none; }
@@ -84,7 +85,7 @@ h2 { font-size: 27px; line-height: 1.16; text-wrap: balance; }
 .no-3d #hanging .making button { background: #a9bddd; }
 
 .actions { flex: none; width: 100%; z-index: 1; padding: 2px max(16px, 50% - 21em) max(18px, env(safe-area-inset-bottom)); display: grid; gap: 10px; text-align: center; }
-@media (min-width: 46em) { .actions { grid-template-columns: 1fr 1fr; padding-bottom: 28px; } #status, #act-again { grid-column: 1 / -1; } }
+@media (min-width: 46em) { .actions { grid-template-columns: 1fr 1fr; padding-bottom: 28px; } #status, #act-again, #sample-rules { grid-column: 1 / -1; } }
 #status { min-height: 1.45em; text-shadow: 0 1px 6px var(--night), 0 0 12px var(--night); text-wrap: balance; }
 #fallen { grid-column: 1 / -1; color: #dfe6f6; }
 #fallen button { max-width: 100%; padding: 0 10px; }

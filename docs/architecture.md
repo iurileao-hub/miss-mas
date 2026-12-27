@@ -87,7 +87,8 @@ sample/        the invented pair and its finished ornaments
 ops/           set-up scripts, network policies, security checks
 tests/         unit, contract and screen tests, all with invented people
 ```
-`sample/` is the tree that visitors see. Its ornaments are not made yet.
+`sample/` is the tree that visitors see: a week of the game, played by two Claudes through this same code, with the clock moved.
+`tree.json` has the shape of `GET /api/tree`, with both people named and nobody's phone.
 
 ## Later, only if a round already works from end to end
 1. Scenes that move: one loop of up to 6 seconds, exported with the scene.
