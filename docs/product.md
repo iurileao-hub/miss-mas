@@ -93,7 +93,9 @@ cannot draw in 3D, or that stops doing it halfway, gets a flat tree with the sam
 
 ## Rules for the interface
 - Red marks what waits for this person, and nothing else asks for attention.
-- The words of the interface are the person's, not ours: it never says "round", "clue and story", or "workshop run".
+- The words of the interface are the person's, not ours: it never says "round", "clue and story", or "workshop run". The tree is
+  magic and the elves of the workshop make the ornaments, except where the person says yes to where their voice goes: that part
+  is plain, and names each service.
 - Closing a screen halfway keeps what was recorded, typed or chosen, one guess for each clue, and the tree says so. It lasts
   while the page is open.
 - Both actions fit on the first screen of an ordinary phone, without scrolling.

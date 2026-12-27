@@ -132,7 +132,7 @@ def test_changing_the_language_or_closing_loses_nothing(world, visit, tmp_path):
     nara.click("#act-tell")
     assert nara.input_value("#tell [name=question]") == "Adivinha?"
     assert nara.is_visible("#tell audio") and nara.is_visible("#tell .photo img")
-    assert "What Teo hears only on January 6" in nara.inner_text("#tell")
+    assert "What Teo won't hear until January 6" in nara.inner_text("#tell")
 
 
 def test_sending_for_the_other_person_makes_it_my_turn(world, visit, tmp_path):
@@ -310,7 +310,7 @@ def test_an_ornament_taken_down_can_be_put_back_later(visit, hung):
     nara = visit("nara")
     nara.click("#hanging .is-photo button")
     assert nara.inner_text("#ornament-question") == "A pista foi uma foto"
-    assert "A história só abre em 6 de janeiro" in nara.inner_text("#ornament")
+    assert "Esta bola só conta a história em 6 de janeiro" in nara.inner_text("#ornament")
     nara.route("**/visibility", lambda route: route.abort(), times=1)
     nara.click("#take-down")
     playwright.expect(nara.locator("#ornament .error")).to_be_visible()
@@ -379,7 +379,7 @@ def test_the_guess_is_heard_first_then_the_best_line_then_everything(world, visi
     }
     speak(world, rid, (guess, tone(1)), (story, tone(3)))
     nara = visit("nara")
-    playwright.expect(nara.locator("#status")).to_have_text("As vozes chegaram. Toque numa bola para ouvir.")
+    playwright.expect(nara.locator("#status")).to_have_text("A árvore já fala. Toque numa bola para ouvir.")
     nara.click("#hanging .is-miss button")
     nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
     said, listen = nara.locator("#said"), nara.locator("#listen")
