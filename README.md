@@ -2,18 +2,18 @@
 
 **A Christmas tree for two people who think they know each other.**
 
-One of you sends a photo and seals the true story behind it. The other sees only the photo and has
-to guess. Overnight, a small AI workshop turns the gap between the guess and the truth into a
+One of you sends a photo or a question, and seals the true story behind it. The other sees only that clue
+and has to guess. Overnight, a small AI workshop turns the gap between the guess and the truth into a
 3D ornament, and hangs it on a tree only the two of you can see.
 
 The ornament never explains itself. To find out what it means, you have to call.
 
 > **Status:** being built during the Fly.io [Hack-mas](https://fly.io/hackmas/), December 26, 2026 to January 1, 2027. A round
-> already goes from clue to ornament on its own, but every ornament is still a photo globe: the AI elf comes next.
+> already goes from clue to ornament on its own. Still missing: the ornaments of the sample tree.
 
 ## How it works
 ```
- you ──► photo + sealed story ─┐
+ you ──► clue + sealed story ──┐
                                ├─► WINDOW ◄── pulls / delivers ── WORKSHOP ──► connectors
  them ─► a guess ──────────────┘   (public)                      (no public     (models, speech)
                                     no secrets                    address, no

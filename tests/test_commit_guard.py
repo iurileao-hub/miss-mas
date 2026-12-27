@@ -1,13 +1,14 @@
 """The guard is the last thing between a real name and a public repository, so it gets real tests."""
 
+import io
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 HOOKS = Path(__file__).parent.parent / "ops" / "hooks"
-pytestmark = pytest.mark.skipif(not shutil.which("gitleaks"), reason="needs gitleaks")
 
 
 @pytest.fixture
@@ -56,6 +57,8 @@ def test_clean_work_passes_and_media_is_fine_in_sample(repo):
         "Joaquína\n   Teste".encode(),
         "Joa\u200bquina Teste".encode(),
         "Joaquína Teste".encode("utf-16"),
+        b"write to joaquina-teste@example.com",
+        b"class JoaquinaTeste:",
     ],
 )
 def test_private_words_are_refused_however_they_are_written(repo, data):
@@ -67,9 +70,24 @@ def test_private_words_are_refused_however_they_are_written(repo, data):
 def test_private_words_in_the_message_and_in_file_names(repo):
     commit(repo, "a.txt", b"x", ok=False, message="For joaquina teste")
     commit(repo, "joaquina teste.txt", b"x", ok=False)
+    (repo.folder / "joaquina teste.txt").unlink()
+    commit(repo, "joaquina_teste.txt", b"x", ok=False)
+
+
+def test_a_photo_in_sample_carries_nothing_but_the_picture(repo):
+    exif = Image.Exif()
+    exif[0x9C9D] = "Someone Else".encode("utf-16-le")  # The author, as Windows writes it.
+    for kind in ("jpeg", "webp", "png"):
+        photo = io.BytesIO()
+        Image.new("RGB", (8, 8)).save(photo, kind, exif=exif)
+        assert "more than the picture" in commit(repo, f"sample/a.{kind}", photo.getvalue(), ok=False)
+        photo = io.BytesIO()
+        Image.new("RGB", (8, 8)).save(photo, kind)
+        commit(repo, f"sample/a.{kind}", photo.getvalue(), ok=True)
 
 
 @pytest.mark.real_gitleaks
+@pytest.mark.skipif(not shutil.which("gitleaks"), reason="needs gitleaks")
 def test_media_binaries_and_secrets_are_refused(repo):
     commit(repo, "photo.JPG", b"x", ok=False)
     (repo.folder / "photo.JPG").unlink()

@@ -19,6 +19,8 @@ MEDIA = {
     ".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".mp4", ".webm", ".mov", ".glb",
 }  # fmt: skip
 FONTS = "window/web/vendor/"
+# Where a photo says who took it, where and with what: EXIF in JPEG, WebP and PNG, and XMP.
+HIDDEN = (b"Exif\0\0", b"EXIF", b"eXIf", b"ns.adobe.com/xap")
 BOMS = {
     b"\xff\xfe\x00\x00": "utf-32",
     b"\x00\x00\xfe\xff": "utf-32",
@@ -39,6 +41,11 @@ def plain(text: str) -> str:
     letters = unicodedata.normalize("NFKD", text)
     seen = (c for c in letters if not unicodedata.combining(c) and unicodedata.category(c) != "Cf")
     return " ".join("".join(seen).casefold().split())
+
+
+def tight(text: str) -> str:
+    """Only letters and digits, as in a file name or an address."""
+    return "".join(c for c in text if c.isalnum())
 
 
 def decode(data: bytes) -> str:
@@ -66,9 +73,14 @@ def problems(name: str, data: bytes, words: list[str]) -> list[str]:
         found.append(f"media outside sample/: {name}")
     elif b"\0" in data and outside and not any(data.startswith(bom) for bom in BOMS):
         found.append(f"binary file outside sample/: {name}")
+    if name.startswith("sample/") and any(mark in data for mark in HIDDEN):
+        found.append(f"a picture that carries more than the picture (place, author, camera): {name}")
     text = plain(name + "\n" + decode(data))
-    # The word itself is not printed: this output may end up in a log.
-    return found + [f"private word number {i} in {name}" for i, word in enumerate(words, 1) if word in text]
+    close = tight(text)
+    # The word itself is not printed: this output may end up in a log. Only a name with a space is also looked
+    # for without it, because a short one would turn up inside ordinary sentences.
+    hit = (i for i, word in enumerate(words, 1) if word in text or (" " in word and tight(word) in close))
+    return found + [f"private word number {i} in {name}" for i in hit]
 
 
 def names(output: bytes) -> list[str]:

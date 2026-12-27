@@ -1,7 +1,10 @@
 """S7: nobody reaches a sealed story, or a voice before opening day.
 
 Opens a round with a written story that carries a mark, and looks for the mark everywhere a browser
-can go. Needs the two private links, one per line on stdin, and only makes sense on an invented pair.
+can go. Only makes sense on an invented pair, and leaves its round behind. Both must have accepted the
+invitation. Reads from stdin, one per line: the window's address, and the paths of the two private links.
+
+It never sees an ornament that already has voices. `test_voices_wait_for_opening_day` covers that.
 """
 
 import secrets
@@ -22,12 +25,16 @@ def browser(link: str | None = None) -> httpx.Client:
     return client
 
 
+if len(links) != 2:
+    sys.exit(__doc__)
 teller, guesser, stranger = browser(links[0]), browser(links[1]), browser()
 report.must(
     "both links open the tree", not any(b.get("/api/tree").json()["sample"] for b in (teller, guesser))
 )
 fields = {"question": "What did I leave on the roof?", "text": f"It was the ladder. {mark}"}
 opened = teller.post("/api/rounds", data=fields)
+if opened.status_code == 409:
+    sys.exit("S7 needs two people who have accepted the invitation")
 rid = opened.raise_for_status().json()["id"]
 
 paths = [
