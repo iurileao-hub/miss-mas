@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -15,6 +16,7 @@ from shared.contracts import Kind, Role, now
 from tests.conftest import PAIR, STORY, VOICE, photo
 from workshop import elf, studio
 from workshop.brief import MODEL, Brief, Look
+from workshop.keep import keep
 from workshop.listen import Unclear, listen
 from workshop.night import Outside, night
 from workshop.photo_globe import photo_globe
@@ -121,6 +123,7 @@ def test_a_night_from_a_voice_to_box(world, others, tmp_path):
     (first, told, dollars), (second, again, left) = others.elves
     assert (first, second) == ("first", "second") and dollars == 4 and left == pytest.approx(3.4)
     assert material["story"] not in told + again, "the elf gets the brief, never the story"
+    assert BRIEF["avoid"][0] in last["messages"][0]["content"][0]["text"]
 
     assert set(others.boxed) == {
         "question.txt", "story.txt", "guess.ogg", "guess.words.json", "scene.glb", "cover.webp"
@@ -336,6 +339,44 @@ def test_the_elf_tells_a_bad_line_from_a_refusal(tmp_path, monkeypatch, status, 
         elf.work(tmp_path, "Build", "http://gateway.test")
 
 
+def test_an_elf_that_refuses_leaves_a_photo_globe(world, others, tmp_path, monkeypatch):
+    def refuse(*_):
+        raise elf.Stopped("refusal")
+
+    monkeypatch.setattr(elf, "work", refuse)
+    others.problems = {"first": ["there is no scene"], "second": ["there is no scene"]}
+    rid = ready(world)
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert hung(tmp_path / rid) == Kind.PHOTO
+
+
+def test_each_voice_is_heard_in_the_language_of_who_speaks(world, others, tmp_path):
+    with world.store.write() as db:
+        db.execute("UPDATE person SET spoken_lang = 'en-US' WHERE id = 'teo'")
+    rid = world.open_round(files={"recording": VOICE}, text="")
+    world.browser("teo").post(f"/api/rounds/{rid}/guess", files={"recording": VOICE})
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert [request.url.params["language"] for request in others.heard] == ["pt-BR", "en-US"]
+
+
+def test_the_log_never_quotes_anybody(world, others, tmp_path, monkeypatch, caplog):
+    def quote(*_):
+        raise ValueError(STORY)
+
+    ready(world)
+    monkeypatch.setattr(elf, "work", quote)
+    with caplog.at_level(logging.INFO):
+        assert night(world.window, PAIR, tmp_path, others.outside) == 1
+    assert "ValueError" in caplog.text and STORY not in caplog.text
+
+
+def test_box_accepts_the_same_round_twice(others, tmp_path):
+    (tmp_path / "question.txt").write_text("Why?")
+    for _ in range(2):
+        keep(others.outside.box, "a round", {"question.txt": tmp_path / "question.txt"})
+    assert list(others.boxed) == ["question.txt"]
+
+
 def test_box_can_wait_for_the_next_night(world, others, tmp_path):
     rid = ready(world)
     others.box_down = True
@@ -446,6 +487,15 @@ def test_the_voices_go_back_on_the_eve_and_only_then(world, others, tmp_path):
     world.clock.ahead = timedelta(days=1)
     [ornament] = teo.get("/api/tree").json()["ornaments"]
     assert ornament["voices"] == address and teo.get(f"{address}/guess").content == VOICE
+
+
+def test_after_opening_day_the_voices_come_with_the_ornament_and_not_before_it(world, others, tmp_path):
+    rid = ready(world, voice=True)
+    assert night(world.window, eve(days=-3), tmp_path, others.outside) == 0
+    teo, address = world.browser("teo"), f"/api/ornaments/{rid}/voices"
+    assert teo.get(address).status_code == 404 and teo.get(f"{address}/guess").status_code == 404
+    world.clock.ahead = timedelta(days=1)
+    assert teo.get(f"{address}/guess").content == VOICE
 
 
 def test_a_guess_is_not_played_next_to_a_story_that_hurts(world, others, tmp_path):

@@ -25,9 +25,9 @@ failed run can continue from the last finished step.
 
 | # | Step | Who | Output |
 |---|---|---|---|
-| 1 | Fetch | Code | Clue, story and guess, checked and re-encoded |
+| 1 | Fetch | Code | Clue, story and guess. The window has already checked them, and encoded the photo again |
 | 2 | Transcribe | Code, through Deepgram | `story.words.json`, `guess.words.json`: the text, and when each word starts |
-| 3 | Read | Claude, with no tools | `brief.json` |
+| 3 | Read | Claude, with no tools. It sees the photo of the clue, if there is one | `brief.json` |
 | 4 | Decide the kind | Code | Miss, hit or candle |
 | 5 | Make | The elf: a Claude agent | `scene.js` |
 | 6 | Export and inspect | Code, in a headless browser whose process has no network | `scene.glb`, `cover.webp`, `sheet.png`, and `report.json`, a list of what broke |
@@ -49,8 +49,11 @@ Misses and hits differ in what is built and in the glass around it. A miss colli
 glass. A hit shows the object itself, in translucent gold: about 10% opaque at the center, where the object is, and 80% at the
 rim, which is what makes it read as a golden ball.
 
+The window forgets what people sent as soon as it accepts an ornament, so step 9 waits until step 1 has brought all of it.
+A night that ends between the two leaves a note, and the next one delivers again.
+
 The run on the eve of opening day also returns the recordings to the window, with the captions and the cues that light up the
-scene, to be released in the morning. From then on, each new ornament arrives with its voices.
+scene, to be released in the morning. It does that first, because new ornaments can take the whole night. From then on, each new ornament arrives with its voices.
 
 ## An ornament is an object, not a program
 The elf writes JavaScript, but that code runs only inside the workshop. What leaves is a
@@ -80,11 +83,11 @@ docs/          these documents
 shared/        contracts as Pydantic models, used by both Sprites
 window/        server (http, handoff, storage) and web (tree, ornament, forms, languages)
 workshop/      the nightly run: one module per step, prompts, exporter, inspector
-sample/        the invented pair: its material and its finished ornaments
+sample/        the invented pair and its finished ornaments
 ops/           set-up scripts, network policies, security checks
-tests/         unit and contract tests, fed by sample/
+tests/         unit, contract and screen tests, all with invented people
 ```
-`sample/` does two jobs. It is the tree that visitors see, and it is the test material.
+`sample/` is the tree that visitors see. Its ornaments are not made yet.
 
 ## Later, only if a round already works from end to end
 1. Scenes that move: one loop of up to 6 seconds, exported with the scene.

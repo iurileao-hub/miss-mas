@@ -30,7 +30,7 @@ export class Voices {
     this.player.addEventListener("ended", () => this.next());
     this.player.addEventListener("error", () => this.playing && this.player.src && this.stop("voice_failed"));
     this.player.addEventListener("timeupdate", () => this.follow());
-    this.button.addEventListener("click", () => (this.playing ? this.stop() : this.start()));
+    this.button.addEventListener("click", () => (this.again ? this.again() : this.playing ? this.stop() : this.start()));
     onLanguage(() => this.draw());
   }
 
@@ -41,7 +41,11 @@ export class Voices {
     const ticket = (this.ticket = {});
     const answer = await fetch(address).catch(() => null);
     const found = answer?.ok ? await answer.json() : null;
-    if (this.ticket !== ticket || !found) return;
+    if (this.ticket !== ticket) return;
+    if (!found) {
+      this.again = () => this.open(address, names);
+      return this.stop("voice_failed");
+    }
     this.names = names;
     const story = found.story && { role: "story", ...found.story };
     const best = story?.caption.best;
@@ -56,21 +60,22 @@ export class Voices {
   close() {
     this.ticket = null;
     this.silence();
-    this.first = this.whole = this.steps = null;
+    this.first = this.whole = this.steps = this.again = null;
     this.done = false;
     this.box.replaceChildren();
     this.draw();
   }
 
   draw() {
-    this.button.hidden = !this.steps;
+    this.button.hidden = !this.steps && !this.again;
     this.box.hidden = !this.box.childElementCount;
+    for (const line of this.box.querySelectorAll("[data-problem]")) line.textContent = t(line.dataset.problem);
+    if (this.again) this.button.textContent = t("listen");
     if (!this.steps) return;
     const spoken = this.first.some((step) => step.recording);
     const idle = this.steps === this.whole ? "listen_whole" : !spoken ? "read" : this.done ? "listen_again" : "listen";
     this.button.textContent = t(this.playing ? "listen_stop" : idle);
     for (const line of this.box.querySelectorAll("[data-who]")) line.textContent = t(`said_${line.dataset.who}`, this.names[line.dataset.who]);
-    for (const line of this.box.querySelectorAll("[data-problem]")) line.textContent = t(line.dataset.problem);
   }
 
   start() {
@@ -89,7 +94,7 @@ export class Voices {
       return;
     }
     const address = new URL(step.recording, location.href).href;
-    if (this.player.src !== address) this.player.src = address;
+    if (this.player.src !== address || this.player.error) this.player.src = address;
     this.player.currentTime = step.from ?? 0;
     this.player.play().then(
       () => this.watch(),

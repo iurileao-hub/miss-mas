@@ -20,7 +20,7 @@ from workshop.photo_globe import photo_globe
 playwright = pytest.importorskip("playwright.sync_api")
 import uvicorn  # noqa: E402
 
-playwright.expect.set_options(timeout=15_000)  # There is no graphics card where this runs.
+playwright.expect.set_options(timeout=30_000)  # There is no graphics card where this runs.
 
 # What is left of an ordinary phone between the bars of its browser.
 PHONE = {"width": 390, "height": 664}
@@ -55,9 +55,10 @@ def visit(world, chromium, request):
             context.add_init_script("HTMLCanvasElement.prototype.getContext = () => null")
         contexts.append(context)
         page = context.new_page()
-        page.set_default_timeout(15_000)
-        # A 422 is the window saying what is wrong with what was typed.
-        wrong = lambda m: m.type == "error" and not flat and "422" not in m.text  # noqa: E731
+        page.set_default_timeout(30_000)
+        # A 422 is the window saying what is wrong with what was typed, and ERR_FAILED is a test's own doing.
+        fine = lambda m: "422" in m.text or "ERR_FAILED" in m.text  # noqa: E731
+        wrong = lambda m: m.type == "error" and not flat and not fine(m)  # noqa: E731
         page.on("console", lambda m: problems.append(m.text) if wrong(m) else None)
         page.on("request", lambda r: asked.append(r.url) if asked is not None else None)
         page.on("pageerror", lambda e: problems.append(str(e)))
@@ -145,7 +146,119 @@ def test_sending_for_the_other_person_makes_it_my_turn(world, visit, tmp_path):
     teo.click("#tell [type=submit]")
     teo.wait_for_selector("#tell", state="hidden")
     assert "sua vez de palpitar" in teo.inner_text("#status")
-    assert teo.locator("#act-guess").is_enabled()
+    playwright.expect(teo.locator("#act-guess")).to_be_enabled()
+
+
+def test_a_guess_that_was_begun_waits_while_another_clue_is_looked_at(world, visit):
+    world.open_round(question="O que tem dentro do piano?")
+    world.open_round(question="Por que o sapato mora na varanda?")
+    teo = visit("teo")
+    teo.click("#hanging li:nth-child(2) button")
+    teo.click("#guess .record")
+    teo.wait_for_timeout(1300)
+    teo.click("#guess [data-close]")  # Closing also means "that's it".
+    playwright.expect(teo.locator("#act-guess")).to_contain_text("Continue o que você começou")
+    teo.click("#hanging li:nth-child(1) button")
+    assert not teo.is_visible("#guess audio")
+    teo.click("#guess [data-close]")
+    teo.click("#act-guess")
+    assert "sapato" in teo.inner_text("#clue-question") and teo.is_visible("#guess audio")
+    teo.click("#guess [type=submit]")
+    teo.wait_for_selector("#guess", state="hidden")
+    assert [r["state"] for r in world.store.rounds()] == ["open", "ready"]
+
+
+def lose_the_answer(route):
+    route.fetch()
+    route.abort()
+
+
+def test_a_story_whose_answer_got_lost_is_not_told_twice(world, visit):
+    nara = visit("nara")
+    nara.route("**/api/rounds", lose_the_answer, times=1)
+    nara.click("#act-tell")
+    nara.fill("#tell [name=question]", "Adivinha?")
+    nara.click("#tell .write")
+    nara.fill("#tell textarea", "Era a gata.")
+    nara.click("#tell [type=submit]")
+    playwright.expect(nara.locator("#tell .error")).to_contain_text("nada se perdeu")
+    nara.click("#tell [type=submit]")
+    nara.wait_for_selector("#tell", state="hidden")
+    assert len(world.store.rounds()) == 1
+    nara.click("#act-tell")  # And the next one is another story.
+    nara.fill("#tell [name=question]", "E agora?")
+    nara.click("#tell .write")
+    nara.fill("#tell textarea", "Era o gato.")
+    nara.click("#tell [type=submit]")
+    nara.wait_for_selector("#tell", state="hidden")
+    assert len(world.store.rounds()) == 2
+
+
+def test_send_waits_for_a_photo_that_is_still_opening(world, visit, tmp_path):
+    nara = visit("nara")
+    nara.evaluate("""() => {
+      const real = window.createImageBitmap;
+      const later = () => new Promise((go) => setTimeout(go, 900));
+      window.createImageBitmap = async (...all) => (await later(), real(...all));
+    }""")
+    nara.click("#act-tell")
+    nara.click("#tell .write")
+    nara.fill("#tell textarea", "Era a gata.")
+    nara.set_input_files("#tell [name=photo]", picture(tmp_path))
+    nara.click("#tell [type=submit]")
+    nara.wait_for_selector("#tell", state="hidden")
+    [told] = world.store.rounds()
+    assert told["has_photo"] and told["question"] == ""
+
+
+def test_a_story_sent_for_someone_is_asked_again_to_whoever_sent_it(world, visit, tmp_path):
+    form = {"data": {"question": "Why?", "on_behalf": "true"}, "files": {"recording": b"OggS" + b"\0" * 500}}
+    rid = world.browser("teo").post("/api/rounds", **form).json()["id"]
+    world.browser("teo").post(f"/api/rounds/{rid}/guess", data={"text": "A guess"})
+    [manifest] = world.window.lease()
+    world.window.ask_again(manifest.round_id, Spoken.STORY)
+    teo = visit("teo")
+    assert teo.evaluate(BELOW) == 0
+    teo.click("#act-again")
+    assert "Outro áudio de Nara" in teo.inner_text("#guess") and not teo.is_visible("#guess .write")
+    (tmp_path / "voice.ogg").write_bytes(b"OggS" + b"\0" * 900)
+    teo.set_input_files("#guess .attach input", tmp_path / "voice.ogg")
+    teo.click("#guess [type=submit]")
+    teo.wait_for_selector("#guess", state="hidden")
+    assert [r["state"] for r in world.store.rounds()] == ["ready"]
+
+
+def test_the_page_says_when_the_tree_does_not_open_and_tries_again(world, visit):
+    nara = visit("nara")
+    nara.route("**/api/tree", lambda route: route.abort())
+    nara.reload()
+    playwright.expect(nara.locator("#status")).to_contain_text("A árvore não abriu")
+    assert nara.locator("#act-tell").is_disabled() and nara.locator("#house-left").is_disabled()
+    nara.unroute("**/api/tree")
+    nara.evaluate("dispatchEvent(new Event('online'))")
+    playwright.expect(nara.locator("#act-tell")).to_be_enabled()
+    playwright.expect(nara.locator("#status")).to_be_empty()
+
+
+def test_what_arrives_meanwhile_shows_up_without_a_reload(world, visit):
+    world.open_round(question="A primeira")
+    teo = visit("teo")
+    teo.click("#act-tell")
+    world.open_round(question="A segunda")
+    teo.click("#tell [data-close]")
+    playwright.expect(teo.locator("#act-guess")).to_contain_text("2 pistas")
+    teo.locator("#hanging li:nth-child(2) button").focus()
+    world.open_round(question="A terceira")
+    teo.evaluate("dispatchEvent(new Event('online'))")
+    playwright.expect(teo.locator("#act-guess")).to_contain_text("3 pistas")
+    assert "A segunda" in teo.evaluate("document.activeElement.ariaLabel"), "the keyboard stays where it was"
+
+
+def test_a_link_that_was_replaced_says_so(world, visit):
+    nara = visit("nara")
+    world.store.new_link("nara")
+    nara.reload()
+    playwright.expect(nara.locator("#note")).to_contain_text("Este link não vale mais")
 
 
 def test_what_is_missing_is_said_before_anything_is_sent(world, visit):
@@ -163,8 +276,8 @@ def test_what_is_missing_is_said_before_anything_is_sent(world, visit):
 def hung(world):
     """Hangs one ornament that Nara told and Teo guessed."""
 
-    def hang(kind):
-        rid = world.open_round(question="Por que tem um guarda-chuva na geladeira?")
+    def hang(kind, **clue):
+        rid = world.open_round(**{"question": "Por que tem um guarda-chuva na geladeira?"} | clue)
         world.browser("teo").post(f"/api/rounds/{rid}/guess", data={"text": "Para gelar a chuva"})
         [manifest] = world.window.lease()
         world.window.deliver(manifest.round_id, kind, now() - timedelta(minutes=1), *photo_globe(photo()))
@@ -192,6 +305,50 @@ def test_a_candle_opens_too(visit, hung):
     nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
 
 
+def test_an_ornament_taken_down_can_be_put_back_later(visit, hung):
+    hung(Kind.PHOTO, question="", files={"photo": photo()})
+    nara = visit("nara")
+    nara.click("#hanging .is-photo button")
+    assert nara.inner_text("#ornament-question") == "A pista foi uma foto"
+    assert "A história só abre em 6 de janeiro" in nara.inner_text("#ornament")
+    nara.route("**/visibility", lambda route: route.abort(), times=1)
+    nara.click("#take-down")
+    playwright.expect(nara.locator("#ornament .error")).to_be_visible()
+    nara.click("#take-down")
+    playwright.expect(nara.locator("#take-down")).to_have_text("Pendurar de novo")
+    nara.click("#ornament [data-close]")
+    playwright.expect(nara.locator("#hanging li")).to_have_count(0)
+    nara.reload()
+    assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
+    nara.click("#fallen button")
+    nara.click("#take-down")
+    playwright.expect(nara.locator("#take-down")).to_have_text("Tirar da árvore")
+    nara.click("#ornament [data-close]")
+    playwright.expect(nara.locator("#hanging .is-photo")).to_have_count(1)
+    playwright.expect(nara.locator("#fallen")).to_be_hidden()
+
+
+def test_the_picture_stays_when_the_ornament_does_not_load(visit, hung):
+    hung(Kind.PHOTO)
+    nara = visit("nara")
+    nara.route("**/scene.glb", lambda route: route.abort())
+    nara.click("#hanging .is-photo button")
+    nara.wait_for_selector("#globe[data-drawn]")
+    nara.wait_for_timeout(300)
+    playwright.expect(nara.locator("#ornament-cover")).to_be_visible()
+
+
+def test_a_phone_that_takes_3d_away_gets_the_flat_tree(visit, hung):
+    hung(Kind.PHOTO)
+    nara = visit("nara")
+    lose = "document.getElementById('stage').getContext('webgl2').getExtension('WEBGL_lose_context')"
+    nara.evaluate(f"{lose}.loseContext()")
+    nara.wait_for_selector(".scene.no-3d")
+    playwright.expect(nara.locator("#hanging img")).to_be_visible()
+    nara.click("#hanging .is-photo button")
+    playwright.expect(nara.locator("#ornament-cover")).to_be_visible()
+
+
 def tone(seconds: float) -> bytes:
     out = io.BytesIO()
     with wave.open(out, "wb") as sound:
@@ -203,8 +360,9 @@ def tone(seconds: float) -> bytes:
 def speak(world, rid, guess=None, story=None):
     """Each voice is a caption and a sound, or a caption alone."""
     since = now() - timedelta(minutes=1)
-    for role, (caption, sound) in {"guess": guess, "story": story}.items():
-        world.window.give_voice(rid, Spoken(role), since, caption, sound)
+    for role, said in {"guess": guess, "story": story}.items():
+        if said:
+            world.window.give_voice(rid, Spoken(role), since, *said)
 
 
 STORY_WORDS = [["Eu", 0.1], ["pus", 0.4], ["um", 0.7], ["guarda-chuva.", 0.9], ["A", 1.5], ["gata", 1.7], ["subiu", 2.0], ["na", 2.3], ["cortina.", 2.5]]  # noqa: E501  # fmt: skip
@@ -226,7 +384,9 @@ def test_the_guess_is_heard_first_then_the_best_line_then_everything(world, visi
     nara.wait_for_selector(f'#globe[data-ready="{rid}"]')
     said, listen = nara.locator("#said"), nara.locator("#listen")
     playwright.expect(listen).to_have_text("Ouvir")
-    before, at = nara.locator("#globe").screenshot(), listen.bounding_box()
+    # Only the ornament: the words that change are on the same canvas, further down.
+    glass = nara.locator("#ornament .globe").bounding_box()
+    before, at = nara.screenshot(clip=glass), listen.bounding_box()
     listen.click()
     playwright.expect(said).to_contain_text("O palpite de Teo")
     playwright.expect(said.locator(".said").last).to_have_text("chuva.")
@@ -239,7 +399,7 @@ def test_the_guess_is_heard_first_then_the_best_line_then_everything(world, visi
     assert box["y"] + box["height"] <= PHONE["height"], "what is said is on the first screen"
     playwright.expect(said.locator(".said").last).to_have_text("gata")
     nara.wait_for_timeout(250)
-    assert nara.locator("#globe").screenshot() != before, "what is said lights up"
+    assert nara.screenshot(clip=glass) != before, "what is said lights up"
     playwright.expect(listen).to_have_text("Ouvir a história inteira")
     listen.click()
     playwright.expect(said).to_contain_text("Eu pus um guarda-chuva.")
@@ -249,6 +409,43 @@ def test_the_guess_is_heard_first_then_the_best_line_then_everything(world, visi
     nara.click("#hanging .is-miss button")
     playwright.expect(listen).to_have_text("Ouvir")
     playwright.expect(said).to_be_hidden()
+
+
+def test_what_is_said_hops_and_comes_back_to_its_place(visit):
+    heights = visit("nara", motion="no-preference").evaluate("""async () => {
+      const { Globe } = await import("/tree/globe.js");
+      const { Group } = await import("/vendor/three-0.188.0.js");
+      const globe = new Globe(document.createElement("canvas"));
+      const cat = Object.assign(new Group(), { name: "cat" });
+      cat.position.y = 0.2;
+      globe.inside = new Group().add(cat);
+      globe.light("cat");
+      return [100, 100, 100, 1400].map((step) => (globe.shine(step), cat.position.y));
+    }""")
+    assert max(heights) > 0.25 and heights[-1] == 0.2
+
+
+def test_captions_that_do_not_load_can_be_asked_for_again(world, visit, hung):
+    speak(world, hung(Kind.PHOTO), story=({"text": "A gata tinha medo."}, None))
+    nara = visit("nara")
+    nara.route("**/voices", lambda route: route.abort(), times=1)
+    nara.click("#hanging .is-photo button")
+    playwright.expect(nara.locator("#said")).to_contain_text("O som não abriu")
+    nara.click("#listen")
+    playwright.expect(nara.locator("#listen")).to_have_text("Ler o que aconteceu")
+
+
+def test_the_example_puts_itself_together_as_it_is_told(world, visit):
+    world.forget_the_yes("nara")
+    seen = visit("nara").evaluate("""async () => {
+      const { makeExample } = await import("/tree/example.js");
+      const { Globe } = await import("/tree/globe.js");
+      const globe = new Globe(document.createElement("canvas"));
+      globe.inside = makeExample();
+      const parts = [...new Set(globe.inside.userData.steps.flat())];
+      return [0, 1, 2, 3, 4].map((step) => (globe.tell(step), parts.filter((part) => part.visible).length));
+    }""")
+    assert seen == [4, 3, 3, 4, 4]
 
 
 def test_what_was_written_is_read(world, visit, hung):
@@ -367,7 +564,7 @@ def test_both_actions_fit_on_the_first_screen_in_every_state(world, visit):
 
 MEASURE = """() => {
   const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 1;
-  const small = [...document.querySelectorAll('button, a, .photo, .attach, .check, input[type=text], textarea')]
+  const small = [...document.querySelectorAll('button, a, .photo, .attach, .check, input[type=text], input[type=tel], textarea')]
     .filter((e) => seen(e) && !e.closest('#hanging') && e.getBoundingClientRect().height < 47.5).map((e) => e.outerHTML.slice(0, 90));
   const tiny = [...document.querySelectorAll('body *')]
     .filter((e) => seen(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 18)
@@ -394,8 +591,19 @@ def test_the_invitation_explains_the_game_and_asks_for_a_yes(world, visit):
     assert "Teo convidou você" in nara.inner_text("#welcome-title")
     nara.wait_for_selector("#globe[data-ready=example]")
     nara.keyboard.press("Escape")
-    assert nara.is_visible("#start")
-    assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
+    assert nara.is_visible("#start") and not nara.is_visible("#welcome-back")
+    # One example, one short screen at a time, with the button always under the same finger.
+    told, places = [], set()
+    for _ in range(5):
+        told.append(nara.inner_text("#game"))
+        places.add(nara.locator("#start").bounding_box()["y"])
+        assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
+        nara.click("#start")
+    assert len(places) == 1 and places.pop() + 52 <= PHONE["height"]
+    for step, words in enumerate(["adivinhar", "Teo deixa uma pista", "palpite", "A gata", "6 de janeiro"]):
+        assert words in told[step]
+    nara.click("#welcome-back")
+    assert nara.inner_text("#game") == told[4]
     nara.click("#start")
     assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
 
@@ -411,7 +619,8 @@ def test_the_invitation_explains_the_game_and_asks_for_a_yes(world, visit):
     nara.fill("#join [name=phone]", "(11) 90000-0000")
     nara.click("#join [type=submit]")
     nara.wait_for_selector("#welcome", state="hidden")
-    assert "Tia Nara" in nara.inner_text("#status") and nara.inner_text("#name-left") == "Tia Nara"
+    playwright.expect(nara.locator("#name-left")).to_have_text("Tia Nara")
+    assert "Tia Nara" in nara.inner_text("#status")
 
     # The house is where she corrects it later.
     nara.click("#house-left")
@@ -419,7 +628,17 @@ def test_the_invitation_explains_the_game_and_asks_for_a_yes(world, visit):
     nara.fill("#join [name=name]", "Nara")
     nara.click("#join [type=submit]")
     nara.wait_for_selector("#welcome", state="hidden")
-    assert nara.inner_text("#name-left") == "Nara"
+    playwright.expect(nara.locator("#name-left")).to_have_text("Nara")
+
+    # A longer name gets the room it needs.
+    nara.click("#house-left")
+    nara.fill("#join [name=name]", "Nara Regina")
+    nara.click("#join [type=submit]")
+    nara.wait_for_selector("#welcome", state="hidden")
+    playwright.expect(nara.locator("#name-left")).to_have_text("Nara Regina")
+    nara.wait_for_timeout(300)
+    mine, theirs = (nara.locator(name).bounding_box()["height"] for name in ("#name-left", "#name-right"))
+    assert mine < 1.5 * theirs, "still one line"
 
 
 def test_nobody_sends_the_voice_of_someone_who_has_not_said_yes(world, visit):

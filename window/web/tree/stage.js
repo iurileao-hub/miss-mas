@@ -70,7 +70,8 @@ function ornament(thing, ready) {
 }
 
 export class Stage {
-  constructor(box, canvas, doors) {
+  /** `onlost` is called if the phone takes 3D away from the page. */
+  constructor(box, canvas, doors, onlost) {
     // The tree fits the box, and the snow goes on below it, behind the buttons.
     this.box = box;
     this.canvas = canvas;
@@ -107,7 +108,13 @@ export class Stage {
     this.paused = false;
     this.listen();
     const sizes = new ResizeObserver(() => this.fit());
-    for (const seen of [box, canvas.parentElement]) sizes.observe(seen);
+    const names = doors.map((door) => door.querySelector(".name"));
+    for (const seen of [box, canvas.parentElement, ...names]) sizes.observe(seen);
+    canvas.addEventListener("webglcontextlost", () => {
+      sizes.disconnect();
+      this.renderer.setAnimationLoop(null);
+      onlost();
+    });
     this.fit();
     this.last = performance.now();
     this.slow = [];
@@ -138,6 +145,7 @@ export class Stage {
     this.land.houses.forEach(({ position: { x, z } }, i) => {
       const [roof, step] = [1.52, 0].map((up) => vec(x, ground(x, z) + up, z).project(this.camera));
       const { style, firstElementChild: { nextElementSibling: name } } = this.doors[i];
+      style.width = "max-content"; // Or a longer name would be measured inside the room of the old one.
       const wide = Math.max(name.offsetWidth, ((roof.y - step.y) / 2) * all * 0.95);
       const top = ((1 - roof.y) / 2) * all - name.offsetHeight;
       style.width = `${wide}px`;
@@ -178,7 +186,7 @@ export class Stage {
     }
     // Turning the tree over an ornament is not a tap on it.
     this.box.addEventListener("click", (event) => {
-      if (this.moved) event.stopPropagation();
+      if (this.moved && event.detail) event.stopPropagation(); // The keyboard also clicks, with no detail.
     }, true);
   }
 
@@ -240,7 +248,7 @@ export class Stage {
   }
 
   frame(time) {
-    if (this.paused || document.hidden) {
+    if (document.hidden || (this.paused && !this.dirty)) {
       this.last = time;
       return;
     }
@@ -265,10 +273,12 @@ export class Stage {
     const seconds = time / 1000;
     const sway = calm.matches ? 0 : Math.sin(seconds * 0.35) * 0.05;
     this.turning.rotation.y = this.angle + sway;
-    if (!calm.matches) this.move(seconds, step);
+    if (!calm.matches) {
+      this.move(seconds, step);
+      this.watch(step); // Before drawing, because it may clear the canvas.
+    }
     this.renderer.render(this.scene, this.camera);
     this.place(this.turning.rotation.y);
-    this.watch(step);
   }
 
   move(seconds, step) {

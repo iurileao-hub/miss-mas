@@ -30,9 +30,20 @@ export function makeExample() {
   };
   const ball = (r) => new SphereGeometry(r, 20, 14);
 
-  add(all, new CylinderGeometry(0.66, 0.6, 0.08, 40), SAND, 0, -0.45);
-  add(all, new CylinderGeometry(0.665, 0.64, 0.05, 40, 1, false, -0.75, 1.5), SEA, 0, -0.432, 0.005);
-  for (const [x, z, r] of [[-0.34, 0.1, 0.13], [0.42, -0.12, 0.16], [0.02, -0.3, 0.2]]) add(all, ball(r), SAND, x, -0.43, z, [1, 0.32, 1]);
+  // Each of these grows from the ground when its turn comes.
+  const ground = () => {
+    const [foot, group] = [new Group(), new Group()];
+    foot.position.y = -0.45;
+    group.position.y = 0.45;
+    all.add(foot.add(group));
+    return [foot, group];
+  };
+  const [snow, snowy] = ground();
+  add(snowy, new CylinderGeometry(0.66, 0.6, 0.08, 40), WHITE, 0, -0.45);
+  const [shore, beach] = ground();
+  add(beach, new CylinderGeometry(0.66, 0.6, 0.08, 40), SAND, 0, -0.45);
+  add(beach, new CylinderGeometry(0.665, 0.64, 0.05, 40, 1, false, -0.75, 1.5), SEA, 0, -0.432, 0.005);
+  for (const [x, z, r] of [[-0.34, 0.1, 0.13], [0.42, -0.12, 0.16], [0.02, -0.3, 0.2]]) add(beach, ball(r), SAND, x, -0.43, z, [1, 0.32, 1]);
 
   // The fridge, with the door open and the light on.
   const fridge = new Group();
@@ -88,10 +99,13 @@ export function makeExample() {
   cat.rotation.y = 0.35;
   all.add(cat);
 
-  const star = add(all, new ConeGeometry(0.055, 0.03, 5), paint(0xe2694f), 0.36, -0.4, 0.3);
+  const star = add(beach, new ConeGeometry(0.055, 0.03, 5), paint(0xe2694f), 0.36, -0.4, 0.3);
   star.rotation.y = 0.4;
-  const beach = add(all, ball(0.07), WHITE, 0.2, -0.35, 0.42);
-  add(beach, new SphereGeometry(0.0705, 8, 12, 0, 1.05), RED);
-  add(beach, new SphereGeometry(0.0705, 8, 12, 2.1, 1.05), SEA);
+  const toy = add(beach, ball(0.07), WHITE, 0.2, -0.35, 0.42);
+  add(toy, new SphereGeometry(0.0705, 8, 12, 0, 1.05), RED);
+  add(toy, new SphereGeometry(0.0705, 8, 12, 2.1, 1.05), SEA);
+
+  // What is there at each step of the invitation: all of it, the clue, then the guess, and then the truth.
+  all.userData.steps = [[shore, fridge, umbrella, cat], [snow, fridge, umbrella], [shore, fridge, umbrella], [shore, fridge, umbrella, cat]];
   return all;
 }

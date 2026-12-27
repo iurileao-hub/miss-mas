@@ -4,10 +4,9 @@ import { lang, onLanguage, startLanguages, suggestLanguage, t } from "./words.js
 
 const $ = (id) => document.getElementById(id);
 // Where things hang when the tree is flat, as percentages of the scene.
-const FLAT = [[48, 58], [32, 72], [66, 70], [42, 40], [60, 46], [50, 76], [26, 80], [74, 80], [52, 28], [36, 55], [64, 60], [40, 84], [60, 84]];
+const FLAT = [[48, 58], [32, 72], [66, 70], [42, 40], [60, 46], [50, 76], [26, 80], [74, 80], [52, 28], [36, 55], [64, 60], [40, 84], [60, 84], [17, 87], [83, 87], [42, 67], [59, 36], [55, 67], [28, 62], [49, 48], [50, 87], [42, 30], [76, 71], [68, 52], [35, 46], [57, 54]];
 
-let tree;
-let current;
+let tree = null;
 let stage = null;
 let globe = null;
 
@@ -23,22 +22,37 @@ async function ask(path, options) {
   throw new Error(typeof detail === "string" ? detail : "failed");
 }
 
-async function load() {
-  tree = await ask("/api/tree");
-  if (tree.me) suggestLanguage(tree.me.lang);
-  draw();
+const busy = () => Boolean(document.querySelector("dialog[open]"));
+
+/** Asks what changed. What is already on the screen stays there if the answer does not come. */
+async function refresh() {
+  if (tree && busy()) return;
+  try {
+    const next = await ask("/api/tree");
+    if (JSON.stringify(next) === JSON.stringify(tree)) return;
+    tree = next;
+    if (tree.me) suggestLanguage(tree.me.lang);
+    if (said?.[0] === "no_tree") say();
+    draw();
+  } catch {
+    if (tree) return;
+    say("no_tree");
+    setTimeout(refresh, 5000);
+  }
 }
 
 const person = (id) => (id === tree.me?.id ? tree.me : tree.other);
+/** A clue can be only a photo, and then there are no words to call it by. */
+const about = (thing) => thing.question || t("photo_clue");
 const openingDay = () => new Date(`${tree.opening_day}T12:00`).toLocaleDateString(lang === "pt" ? "pt-BR" : "en-US", { day: "numeric", month: "long" });
 
 const seen = new Set(JSON.parse(localStorage.getItem("seen") ?? "[]"));
 
+let said = null;
 function say(key, values) {
   $("status").textContent = key ? t(key, values) : "";
   said = key && [key, values];
 }
-let said = null;
 
 let things = [];
 
@@ -48,7 +62,7 @@ function hang(thing, { kind, label, cover, waits = false, fresh = false }, actio
   const button = document.createElement("button");
   item.className = `is-${kind}${kind === "present" || kind === "making" ? ` ${kind}` : ""}${waits ? " mine" : ""}${fresh ? " new" : ""}`;
   button.type = "button";
-  button.setAttribute("aria-label", `${t(label)}: ${thing.question}`);
+  button.setAttribute("aria-label", `${t(label)}: ${about(thing)}`);
   if (cover) {
     const image = new Image();
     image.alt = "";
@@ -80,11 +94,13 @@ function act(id, waits, key, values) {
 function draw() {
   if (!tree) return;
   const { me, other } = tree;
+  if (me && !me.joined) stage?.sleep();
   const waiting = tree.rounds.filter((round) => round.waiting_for === me?.id);
   const again = waiting.filter((round) => round.resend);
   const clues = waiting.filter((round) => !round.resend);
   const theirs = tree.rounds.filter((round) => round.waiting_for && round.waiting_for !== me?.id);
   const visible = tree.ornaments.filter((ornament) => !ornament.taken_down);
+  const fallen = tree.ornaments.filter((ornament) => ornament.taken_down);
 
   // A lit window means that somebody in that house is expected. Both can be lit at once.
   $("name-left").textContent = me?.name ?? "";
@@ -94,6 +110,8 @@ function draw() {
   $("house-right").classList.toggle("lit", theirs.length > 0);
   stage?.homes(waiting.length > 0, theirs.length > 0);
 
+  // Whoever goes around with the keyboard stays where they were.
+  const held = things.find(({ button }) => button === document.activeElement)?.id;
   $("hanging").replaceChildren();
   things = [];
   for (const round of tree.rounds) {
@@ -106,24 +124,34 @@ function draw() {
     hang(ornament, { kind: ornament.kind, label: fresh ? "new_label" : "ornament_label", cover: ornament.cover, fresh }, () => openOrnament(ornament));
   }
   arrange();
+  if (held) things.find(({ id }) => id === held)?.button.focus({ preventScroll: true });
 
-  const unknown = new URLSearchParams(location.search).get("link") === "unknown";
+  $("fallen").hidden = !fallen.length;
+  $("fallen").replaceChildren(t("taken_down"), ...fallen.map((ornament) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "quiet", textContent: about(ornament) });
+    button.addEventListener("click", () => openOrnament(ornament));
+    return button;
+  }));
+
+  const unknown = tree.link === "unknown" || new URLSearchParams(location.search).get("link") === "unknown";
   $("note").hidden = !tree.sample;
   $("note").textContent = tree.sample ? t(unknown ? "unknown_link" : "sample") : "";
   for (const button of document.querySelectorAll(".act")) button.hidden = tree.sample;
-  if (!said && tree.ornaments.some((ornament) => ornament.voices)) say("opened");
+  if (!said && visible.some((ornament) => ornament.voices)) say("opened");
   if (tree.sample) return;
   if (!me.joined && !$("welcome").open) invite();
 
   $("act-again").hidden = !again.length;
   if (again.length) act("act-again", true, `again_${again[0].resend}`);
   $("act-guess").disabled = !clues.length;
-  const guessKey = clues.length > 1 ? "guess_many" : clues.length ? "guess_one" : other.joined ? "guess_none" : "not_here_yet";
+  $("act-tell").disabled = false;
+  const begun = clues.find(hasGuess);
+  const guessKey = begun ? "guess_draft" : clues.length > 1 ? "guess_many" : clues.length ? "guess_one" : other.joined ? "guess_none" : "not_here_yet";
   act("act-guess", clues.length > 0, guessKey, { ...other, n: clues.length });
   const mineOut = tree.rounds.some((round) => round.storyteller === me.id && round.state === "open");
   act("act-tell", !waiting.length && !mineOut, hasDraft() ? "tell_draft" : mineOut ? "tell_waiting" : "tell_first", other);
   $("act-again").onclick = () => openGuess(again[0]);
-  $("act-guess").onclick = () => openGuess(clues[0]);
+  $("act-guess").onclick = () => openGuess(begun ?? clues[0]);
 }
 
 // Tell a story
@@ -132,6 +160,9 @@ const tell = $("tell");
 const story = new Voice(tell.querySelector("[data-voice]"));
 const fields = tell.querySelector("form").elements;
 let photo = null;
+let choosing = null;
+// If the answer to a first try gets lost, the window knows by this id that the second one is the same story.
+let draft = crypto.randomUUID();
 
 const hasDraft = () => Boolean(photo || fields.question.value.trim() || !story.empty);
 
@@ -142,6 +173,7 @@ function drawTell() {
   for (const [id, key] of [["tell-title", "tell_title"], ["clue-legend", "clue_legend"], ["story-legend", "story_legend"], ["story-hint", "story_hint"]]) {
     $(id).textContent = t(key + mode, values);
   }
+  if (tree.opened && !mode) $("story-legend").textContent = t("story_legend_late", values);
   $("behalf").textContent = t("behalf", values);
   // Nobody sends the voice of someone who has not said yes.
   $("behalf").parentElement.hidden = !tree.other.joined;
@@ -150,35 +182,37 @@ function drawTell() {
 }
 
 function openTell() {
+  problem(tell);
   drawTell();
-  tell.showModal();
+  open(tell);
 }
 
 fields.on_behalf.addEventListener("change", drawTell);
-fields.photo.addEventListener("change", async () => {
-  const [file] = fields.photo.files;
+fields.photo.addEventListener("change", () => (choosing = choose(fields.photo.files[0])));
+
+async function choose(file) {
   if (!file) return;
+  const small = await shrink(file).catch(() => null);
+  if (fields.photo.files[0] !== file) return; // Another one was chosen meanwhile.
+  problem(tell, small ? undefined : "photo_unreadable");
+  if (!small) return;
+  photo = small;
   const preview = tell.querySelector(".photo img");
-  try {
-    photo = await shrink(file);
-  } catch {
-    problem(tell, "photo_unreadable");
-    return;
-  }
-  problem(tell);
   if (preview.src) URL.revokeObjectURL(preview.src);
   preview.src = URL.createObjectURL(photo);
   preview.hidden = false;
   drawTell();
-});
+}
 story.onproblem = (code) => problem(tell, code);
 
 send(tell, async () => {
   await story.finish();
+  await choosing;
   const behalf = fields.on_behalf.checked;
   if (!photo && !fields.question.value.trim()) throw new Error("clue_missing");
   if (story.empty) throw new Error("voice_or_text");
   const form = new FormData();
+  form.set("id", draft);
   form.set("question", fields.question.value);
   form.set("on_behalf", behalf);
   if (photo) form.set("photo", photo, "photo.jpg");
@@ -187,6 +221,7 @@ send(tell, async () => {
   tell.querySelector("form").reset();
   tell.querySelector(".photo img").hidden = true;
   photo = null;
+  draft = crypto.randomUUID();
   story.clear();
   say(behalf ? "told_behalf" : "told", tree.other);
 });
@@ -196,35 +231,48 @@ send(tell, async () => {
 const guess = $("guess");
 const answer = new Voice(guess.querySelector("[data-voice]"));
 answer.onproblem = (code) => problem(guess, code);
+let current = null;
+// What was begun for each clue. Looking at another one does not throw it away.
+const guesses = new Map();
+const hasGuess = ({ id }) => (id === current?.id ? !answer.empty : Boolean(guesses.get(id)?.recording || guesses.get(id)?.written));
 
 function drawGuess() {
   if (!current) return;
   const again = current.resend;
-  $("guess-title").textContent = again ? t("again_title") : t("guess_title", person(current.storyteller));
-  $("guess-legend").textContent = t(again ? `again_legend_${again}` : "guess_legend");
-  $("guess-hint").textContent = t(again ? "again_hint" : "guess_hint");
+  const teller = person(current.storyteller);
+  // A story that this person sent for the other one, and that nobody could make out.
+  const behalf = again === "story" && teller !== tree.me ? "_behalf" : "";
+  answer.onlyRecordings(Boolean(behalf));
+  $("guess-title").textContent = again ? t("again_title") : t("guess_title", teller);
+  $("guess-legend").textContent = t(again ? `again_legend_${again}${behalf}` : "guess_legend", teller);
+  $("guess-hint").textContent = t(again ? `again_hint${behalf}` : "guess_hint", teller);
 }
 
 function openGuess(round) {
-  if (current?.id !== round.id) answer.clear();
+  if (current?.id !== round.id) {
+    if (current) guesses.set(current.id, answer.take());
+    answer.put(guesses.get(round.id));
+  }
   current = round;
   answer.limit = round.resend === "story" ? 180 : 60;
   $("clue-photo").hidden = !round.has_photo;
   if (round.has_photo) $("clue-photo").src = `/api/rounds/${round.id}/clue`;
+  $("clue-photo").alt = round.question ? "" : t("photo_clue");
   $("clue-question").textContent = round.question;
   problem(guess);
   drawGuess();
-  guess.showModal();
+  open(guess);
 }
 
 send(guess, async () => {
+  const round = current;
   const form = new FormData();
   await answer.finish();
   if (answer.empty) throw new Error("voice_or_text");
   answer.into(form);
-  await ask(`/api/rounds/${current.id}/${current.resend ? "resend" : "guess"}`, { method: "POST", body: form });
+  await ask(`/api/rounds/${round.id}/${round.resend ? "resend" : "guess"}`, { method: "POST", body: form });
   answer.clear();
-  say(current.resend ? "sent_again" : "guessed");
+  say(round.resend ? "sent_again" : "guessed");
 });
 
 // One ornament, up close
@@ -235,7 +283,9 @@ const voices = new Voices($("ornament"), (part) => globe?.light(part));
 function drawOrnament() {
   if (!shown) return;
   $("ornament-cover").src = shown.cover;
-  $("ornament-question").textContent = shown.question;
+  $("ornament-question").textContent = about(shown);
+  $("opens").hidden = tree.sample || tree.opened || Boolean(shown.voices);
+  $("opens").textContent = t("opens", { day: openingDay() });
   const phone = tree.other?.phone;
   $("reach").hidden = !phone;
   if (phone) {
@@ -253,13 +303,14 @@ function drawOrnament() {
 
 function openOrnament(ornament) {
   shown = ornament;
-  closer($("ornament"), ornament);
-  seen.add(ornament.id);
+  if (!tree.sample) seen.add(ornament.id);
   localStorage.setItem("seen", JSON.stringify([...seen]));
   drawOrnament();
   const teller = person(ornament.storyteller);
   voices.open(ornament.voices, { story: teller, guess: teller === tree.me ? tree.other : tree.me });
-  $("ornament").showModal();
+  problem($("ornament"));
+  open($("ornament"));
+  closer($("ornament"), ornament);
 }
 
 /** Where 3D works, the picture gives way to the ornament itself. */
@@ -268,8 +319,9 @@ async function closer(screen, ornament) {
   screen.prepend($("globe"));
   try {
     const { Globe } = await import("./tree/globe.js");
+    if (!screen.open) return;
     globe ??= new Globe($("globe"));
-    await globe.open(ornament);
+    await globe.open(ornament, stage?.level);
   } catch (error) {
     console.warn("The picture stays:", error);
   }
@@ -281,56 +333,83 @@ $("ornament").addEventListener("close", () => {
 });
 
 $("take-down").addEventListener("click", async () => {
-  const body = JSON.stringify({ taken_down: !shown.taken_down });
-  await ask(`/api/ornaments/${shown.id}/visibility`, { method: "POST", body, headers: { "content-type": "application/json" } });
-  shown.taken_down = !shown.taken_down;
+  const ornament = shown;
+  const wish = { taken_down: !ornament.taken_down };
+  problem($("ornament"));
+  try {
+    await ask(`/api/ornaments/${ornament.id}/visibility`, { method: "POST", body: JSON.stringify(wish), headers: { "content-type": "application/json" } });
+  } catch (error) {
+    problem($("ornament"), error.message);
+    return;
+  }
+  Object.assign(ornament, wish);
   drawOrnament();
-  await load();
 });
 
 // The invitation. The same form corrects the name or the number later.
 
 const joining = $("join").elements;
-const shownPhone = (phone) => (phone ?? "").replace(/^\+55(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3");
+// Without the +55, the number only makes sense to the window for someone whose language is Brazilian.
+const shownPhone = ({ phone, lang: spoken }) => (spoken === "pt-BR" ? (phone ?? "").replace(/^\+55(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3") : (phone ?? ""));
+
+// The game, explained as one example that unfolds, one short screen at a time. After the last one comes the form.
+const LAST = 4;
+let beat = 0;
 
 function drawWelcome() {
   const { me, other } = tree ?? {};
   if (!me) return;
-  $("welcome-title").textContent = t(me.joined ? "rules" : other.joined ? "invited" : "invited_first", other);
-  $("start").textContent = t(me.joined ? "back" : "start");
+  const values = { ...other, day: openingDay() };
+  const late = beat === LAST && tree.opened ? "_late" : "";
+  const invited = me.joined ? "rules" : other.joined ? "invited" : "invited_first";
+  $("welcome-title").textContent = t(beat ? `beat_title_${beat}${late}` : invited, values);
+  $("beat-said").hidden = beat === 0 || beat === LAST;
+  $("beat-said").textContent = $("beat-said").hidden ? "" : t(`beat_said_${beat}`);
+  $("beat-text").textContent = t(`beat_text_${beat}${late}`, values);
+  [...$("dots").children].forEach((dot, i) => dot.classList.toggle("on", i === beat));
+  $("start").textContent = t(beat === 0 ? "example" : beat < LAST ? "next" : me.joined ? "back" : "start");
   $("join-title").textContent = t(me.joined ? "you" : "join_title");
   $("join-name").textContent = t("join_name", other);
   $("join-phone").textContent = t("join_phone", other);
   $("join-yes").hidden = me.joined;
-  $("welcome-back").hidden = !me.joined;
+  const leaves = me.joined && (beat === 0 || !$("join").hidden);
+  $("welcome-back").hidden = !me.joined && beat === 0;
+  $("welcome-back").querySelector("span").textContent = t(leaves ? "back" : "step_back");
+  $("welcome-back").onclick = () => (leaves ? $("welcome").close() : turnTo($("join").hidden ? beat - 1 : LAST));
   const button = $("join").querySelector("[type=submit]");
   button.dataset.t = me.joined ? "save" : "agree";
   button.textContent = t(button.dataset.t);
 }
 
-function turnTo(form) {
+/** Goes to one step of the explanation or, after the last, to the form. */
+function turnTo(step) {
+  const form = step > LAST;
+  if (!form) beat = step;
   $("game").hidden = form;
   $("join").hidden = !form;
+  drawWelcome();
+  $("welcome").scrollTop = 0;
   $(form ? "join-title" : "welcome-title").focus({ preventScroll: true });
+  globe?.tell(form ? 0 : step);
   globe?.fit();
 }
 
 const EXAMPLE = { id: "example", kind: "example" };
 
 function invite() {
-  drawWelcome();
-  turnTo(tree.me.joined);
+  beat = 0;
+  turnTo(tree.me.joined ? LAST + 1 : 0);
   if (tree.me.joined) {
     joining.name.value = tree.me.name;
-    joining.phone.value = shownPhone(tree.me.phone);
+    joining.phone.value = shownPhone(tree.me);
   }
   problem($("welcome"));
-  $("welcome").showModal();
+  open($("welcome"));
   closer($("welcome"), EXAMPLE);
 }
 
-$("start").addEventListener("click", () => (tree.me.joined ? $("welcome").close() : turnTo(true)));
-$("rules").addEventListener("click", () => turnTo(false));
+$("start").addEventListener("click", () => (beat === LAST && tree.me.joined ? $("welcome").close() : turnTo(beat + 1)));
+$("rules").addEventListener("click", () => turnTo(0));
 $("house-left").addEventListener("click", invite);
 $("welcome").addEventListener("cancel", (event) => !tree.me.joined && event.preventDefault());
 $("welcome").addEventListener("close", () => globe?.close());
@@ -344,7 +423,13 @@ send($("welcome"), async () => {
   if (first) stage?.wake();
 });
 
-// Shared by the forms
+// Shared by the screens
+
+/** The tree rests while something covers it. */
+function open(dialog) {
+  dialog.showModal();
+  stage?.pause(true);
+}
 
 function problem(dialog, code) {
   const place = dialog.querySelector(".error");
@@ -362,8 +447,8 @@ function send(dialog, work) {
     problem(dialog);
     try {
       await work();
-      dialog.close();
-      await load();
+      if (dialog.open) dialog.close();
+      else refresh();
     } catch (error) {
       problem(dialog, error.message);
     }
@@ -375,8 +460,13 @@ function send(dialog, work) {
 for (const button of document.querySelectorAll("[data-close]")) button.addEventListener("click", () => button.closest("dialog").close());
 $("act-tell").addEventListener("click", openTell);
 for (const dialog of document.querySelectorAll("dialog")) {
-  dialog.addEventListener("close", draw);
-  dialog.addEventListener("toggle", () => stage?.pause(dialog.open));
+  dialog.addEventListener("close", async () => {
+    stage?.pause(false);
+    // Whoever closes while recording keeps what was said, and the tree tells them so.
+    await Promise.all([story.finish(), answer.finish()]);
+    draw();
+    refresh();
+  });
 }
 onLanguage(() => {
   draw();
@@ -388,14 +478,29 @@ onLanguage(() => {
   for (const place of document.querySelectorAll(".error:not([hidden])")) place.textContent = t(place.dataset.code);
 });
 startLanguages();
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && !document.querySelector("dialog[open]") && load());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || busy() || !tree) return;
+  say(); // What was said before going away is old by now.
+  draw();
+  refresh();
+});
+addEventListener("online", refresh);
+setInterval(() => !document.hidden && refresh(), 300_000);
+
+/** Some phones take 3D away from a page that stayed in the background. */
+function flatten() {
+  stage = null;
+  for (const house of [$("house-left"), $("house-right")]) house.removeAttribute("style");
+  $("scene").classList.replace("deep", "no-3d");
+  draw();
+}
 
 // The page works before the tree is drawn, and without it.
 async function raise() {
   try {
     const { Stage } = await import("./tree/stage.js");
-    stage = new Stage($("scene"), $("stage"), [$("house-left"), $("house-right")]);
-    if (tree?.me && !tree.me.joined) stage.sleep();
+    stage = new Stage($("scene"), $("stage"), [$("house-left"), $("house-right")], flatten);
+    stage.pause(busy());
     $("scene").classList.add("deep");
   } catch (error) {
     console.warn("No 3D here, so the tree is flat:", error);
@@ -405,4 +510,4 @@ async function raise() {
   if ($("welcome").open) closer($("welcome"), EXAMPLE);
 }
 
-load().then(raise, raise);
+refresh().then(raise);

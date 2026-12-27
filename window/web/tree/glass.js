@@ -66,6 +66,9 @@ function glass(kind, side) {
 
 const sphere = new SphereGeometry(1, 40, 28);
 const brass = new MeshStandardMaterial({ color: 0xe0a63c, metalness: 1, roughness: 0.28, emissive: 0x3a2404 });
+const lid = new CylinderGeometry(0.17, 0.19, 0.15, 18);
+const loop = new TorusGeometry(0.075, 0.02, 8, 20);
+const edge = new TorusGeometry(0.19, 0.022, 8, 28);
 
 /** A glass ball of radius one with its cap. What goes inside is drawn between the two halves. */
 export function makeBall(kind) {
@@ -74,11 +77,11 @@ export function makeBall(kind) {
   const front = new Mesh(sphere, glass(kind, "front"));
   back.renderOrder = 1;
   front.renderOrder = 5;
-  const cap = new Mesh(new CylinderGeometry(0.17, 0.19, 0.15, 18), brass);
+  const cap = new Mesh(lid, brass);
   cap.position.y = 1.04;
-  const ring = new Mesh(new TorusGeometry(0.075, 0.02, 8, 20), brass);
+  const ring = new Mesh(loop, brass);
   ring.position.y = 1.18;
-  const collar = new Mesh(new TorusGeometry(0.19, 0.022, 8, 28), brass);
+  const collar = new Mesh(edge, brass);
   collar.position.y = 0.975;
   collar.rotation.x = Math.PI / 2;
   ball.add(back, front, cap, ring, collar);

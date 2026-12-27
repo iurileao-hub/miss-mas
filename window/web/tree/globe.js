@@ -17,6 +17,8 @@ import { makeGlow } from "./trimmings.js";
 const GLASS = 0.9;
 const LAMP = new Color(0xffb84d);
 const SHINE = 1600; // Milliseconds that a thing stays lit after it is said.
+const ARRIVE = 520; // How long a thing takes to grow into its place.
+const HOP = 350; // And how long each of its two little hops takes.
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 export class Globe {
@@ -29,6 +31,8 @@ export class Globe {
     lightUp(this.scene, this.renderer);
     this.lamps = this.scene.children.filter((child) => child.isLight).map((lamp) => ({ lamp, full: lamp.intensity }));
     this.lit = new Map();
+    this.coming = new Map();
+    this.step = 0;
     this.turning = new Group();
     this.backdrop = new Backdrop();
     this.scene.add(this.turning, this.backdrop.group);
@@ -54,10 +58,17 @@ export class Globe {
       this.dirty = true;
     });
     for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (from = null));
+    canvas.addEventListener("webglcontextlost", () => {
+      this.lost = true;
+      this.close();
+    });
   }
 
-  async open(ornament) {
+  /** `level` says how much the tree had to give up to keep up with this phone. */
+  async open(ornament, level = 0) {
     this.close();
+    if (this.lost) throw new Error("this page has no 3D any more");
+    this.level = level;
     const ticket = {};
     this.ticket = ticket;
     this.angle = 0;
@@ -85,6 +96,7 @@ export class Globe {
       if (ornament.kind !== "hit") this.scene.add(this.snow);
     }
     this.turning.add(this.inside);
+    this.tell(this.step);
     this.fit();
     this.canvas.dataset.ready = ornament.id;
   }
@@ -94,7 +106,7 @@ export class Globe {
     const place = this.canvas.parentElement?.querySelector(".globe")?.getBoundingClientRect();
     const all = this.canvas.getBoundingClientRect();
     if (!place?.height || !all.height) return;
-    const ratio = Math.min(devicePixelRatio, 2);
+    const ratio = Math.min(devicePixelRatio, [2, 1.5, 1.25][this.level]);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(all.width, all.height, false);
     this.dirty = true;
@@ -110,6 +122,28 @@ export class Globe {
     for (const glow of [...this.glows, this.backdrop.small]) glow.material.uniforms.scale.value = (ratio * place.height) / (2 * half);
   }
 
+  /** The example puts itself together while the game is explained. After its last step, it stays whole. */
+  tell(step) {
+    this.step = step;
+    const { steps } = this.inside?.userData ?? {};
+    if (!steps) return;
+    const here = new Set(steps[step] ?? steps[0]);
+    for (const thing of new Set(steps.flat())) {
+      if (here.has(thing) && !thing.visible && !calm.matches) this.coming.set(thing, 0);
+      thing.visible = here.has(thing);
+    }
+    this.dirty = true;
+  }
+
+  arrive(step) {
+    for (const [thing, since] of this.coming) {
+      const t = Math.min(1, (since + step) / ARRIVE) - 1;
+      thing.scale.setScalar(Math.max(0.001, 1 + 2.7 * t ** 3 + 1.7 * t ** 2)); // A little too big, and back.
+      if (t < 0) this.coming.set(thing, since + step);
+      else this.coming.delete(thing);
+    }
+  }
+
   /** Lights up the thing with this name, as it is said. A name that is not in the scene lights nothing. */
   light(part) {
     const thing = this.inside?.getObjectByName(part);
@@ -122,20 +156,23 @@ export class Globe {
         node.material = node.material.clone();
         skins.push({ skin: node.material, color: node.material.emissive.clone(), strength: node.material.emissiveIntensity });
       });
-      this.lit.set(part, { skins, left: 0 });
+      this.lit.set(part, { thing, floor: thing.position.y, skins, left: 0 });
     }
     this.lit.get(part).left = SHINE;
   }
 
-  /** What was just said shines, and the rest of the room goes a little dark around it. */
+  /** What was just said hops and shines, and the rest of the room goes a little dark around it. */
   shine(step) {
     if (!this.lit.size) return;
     let most = 0;
-    for (const thing of this.lit.values()) {
-      thing.left = Math.max(0, thing.left - step);
-      const now = Math.min(1, (SHINE - thing.left) / 160, thing.left / 700);
+    for (const one of this.lit.values()) {
+      one.left = Math.max(0, one.left - step);
+      const since = SHINE - one.left;
+      const now = Math.min(1, since / 160, one.left / 700);
       most = Math.max(most, now);
-      for (const { skin, color, strength } of thing.skins) {
+      const high = calm.matches || since > 2 * HOP ? 0 : since > HOP ? 0.03 : 0.07;
+      one.thing.position.y = one.floor + high * Math.abs(Math.sin((since / HOP) * Math.PI));
+      for (const { skin, color, strength } of one.skins) {
         skin.emissive.lerpColors(color, LAMP, now);
         skin.emissiveIntensity = strength + (0.75 - strength) * now;
       }
@@ -150,13 +187,14 @@ export class Globe {
 
   frame(time) {
     // As on the tree: 30 pictures a second are enough for snow, and none at all when nothing moves.
-    const busy = this.dirty || this.stir > 0.01 || (this.inside && this.grown < 1) || [...this.lit.values()].some(({ left }) => left > 0);
+    const busy = this.dirty || this.stir > 0.01 || this.coming.size || (this.inside && this.grown < 1) || [...this.lit.values()].some(({ left }) => left > 0);
     if (!busy && (calm.matches || time - this.last < 32)) return;
     this.dirty = false;
     const step = Math.min(100, time - this.last);
     this.last = time;
     const seconds = time / 1000;
     this.shine(step);
+    this.arrive(step);
     this.turning.rotation.set(this.tilt, this.angle + (calm.matches ? 0 : Math.sin(seconds * 0.5) * 0.22), 0);
     if (this.inside && this.grown < 1) this.grown = Math.min(1, this.grown + step / 420);
     this.turning.scale.setScalar(1 - 0.16 * (1 - this.grown) ** 3);
@@ -186,7 +224,9 @@ export class Globe {
     this.renderer.setAnimationLoop(null);
     delete this.canvas.dataset.ready;
     delete this.canvas.dataset.drawn;
+    this.renderer.setSize(1, 1, false); // A full screen of pixels is a lot to keep for later.
     this.lit.clear();
+    this.coming.clear();
     this.dim(1);
     if (this.ball) this.scene.remove(this.ball);
     this.ball = null;

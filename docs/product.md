@@ -22,7 +22,8 @@ daily life that start real conversations are gone.
 2. **Wait.** A wrapped present hangs on the tree. It means "your turn to guess".
 3. **Guess.** The guesser sees only the clue and records or writes one guess. No second try.
 4. **Night.** The workshop makes the ornament.
-5. **Morning.** At 07:00 it is on the tree for both, at the same time.
+5. **Morning.** At 07:00 it is on the tree for both, at the same time. With more than three rounds waiting, the newest
+   ones take another night.
 6. **Call.** The ornament has one button: call the other person. It gives no explanation.
 
 Rounds do not take turns. On the same day, each person can tell a story and guess the other's, in any order, and several
@@ -31,7 +32,8 @@ rounds can be open at once in both directions.
 ### On behalf of
 Each person normally uses their own link. When that is not possible, either one can open a round for the other by
 attaching a photo and a voice message received in a chat app, and is asked not to listen first. The story must be a
-recording: whoever pastes a written story has already read it, and can no longer guess.
+recording: whoever pastes a written story has already read it, and can no longer guess. If nobody can make out that
+recording, the one who sent it is asked for another.
 
 ## Ornaments
 | Kind | When | What it looks like | Made by |
@@ -55,7 +57,7 @@ needs its setup before its punch line.
 the goats, then the mouthpiece, then the beret. The same scene that made no sense in December explains itself in January, in
 the voice of the person who was there.
 
-A written story is shown as text, and its things light up as the reader reaches them. The tree becomes a keepsake.
+A written story is shown as text, and nothing lights up. The tree becomes a keepsake.
 
 ## The box
 Every family has a box where the ornaments wait for next year. Here it is a folder in [Box](https://www.box.com). After
@@ -70,33 +72,35 @@ outlives this app.
 | Anthropic | Reads the guess against the truth, builds the ornament, looks at it, and retouches it |
 
 ## Screens
-1. **Invitation.** What a private link opens the first time: who sent it, the game in two sentences and one example with its
-   ornament, and then a name, a phone number and a yes. It says which services the voice and the photos go through, and the
+1. **Invitation.** What a private link opens the first time: who sent it, and the game told as one example in five short
+   screens, for someone who has never heard of it. The ornament puts itself together along the way: the clue brings the fridge,
+   the guess brings the beach, the truth brings the cat. Then a name, a phone number and a yes. It says which services the voice and the photos go through, and the
    button that accepts says so. The tree is dark behind it, and its lights come on with the yes. Later, a tap on their own house
    brings the person back here to correct the name or the number, or to read the rules again.
 2. **Tree.** Turns with a finger. Ornaments and wrapped presents. Below it, always in the same place, the two things a person
    can do: **Make my guess** and **Tell a story**. Each says how it stands: "Nara left you a clue", "Teo hasn't guessed yours
-   yet". Doing one never hides the other. A lit window means that somebody in that house is expected; both can be lit.
+   yet". Doing one never hides the other. What was taken down is listed under them, and can be put back. A lit window means that somebody in that house is expected; both can be lit.
 3. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
 4. **Guess.** The clue, one record button, send.
-5. **Ornament.** The 3D scene up close, hanging from its branch in front of the lights of the tree, a button to call, another for
-   WhatsApp, and "take it down".
+5. **Ornament.** The 3D scene up close, hanging from its branch in front of the lights of the tree, the day its story opens, a
+   button to call, another for WhatsApp, and "take it down". While the scene loads, and if it cannot, a picture of it is there.
 
 The tree turns with a finger. Everything on it is also a real button that follows it around, so a screen reader or a
 keyboard reaches the same things. An ornament hangs where its present was and never moves to another branch. A phone that
-cannot draw in 3D gets a flat tree with the same buttons, and one that asks for less motion gets a tree that stands still.
+cannot draw in 3D, or that stops doing it halfway, gets a flat tree with the same buttons, and one that asks for less motion gets a tree that stands still.
 6. **Sample tree.** What anyone without an invitation sees: the same tree and ornament screens, read-only, with
    an invented pair and opening day already passed. Its voices are synthetic, and the screen says so.
 
 ## Rules for the interface
 - Red marks what waits for this person, and nothing else asks for attention.
 - The words of the interface are the person's, not ours: it never says "round", "clue and story", or "workshop run".
-- Closing a screen halfway keeps what was recorded, typed or chosen, and the tree says so.
+- Closing a screen halfway keeps what was recorded, typed or chosen, one guess for each clue, and the tree says so. It lasts
+  while the page is open.
 - Both actions fit on the first screen of an ordinary phone, without scrolling.
 - Text at least 18 px, touch targets at least 48 px.
 - No account and no password. Each person has a private link.
 - Nobody's voice, photo or words come in before that person has said yes, not even sent by the other one.
-- Brazilian Portuguese and English, with a `PT | EN` switch visible on every screen. The phone remembers the choice. A
+- Brazilian Portuguese and English, with a `PT | EN` switch on the tree and on the invitation. The phone remembers the choice. A
   private link starts in that person's language, and the sample tree in the visitor's.
 - The switch changes the interface, never what people said or wrote.
 - Every light in the picture has a source: the lamps on the tree, a lit window, the sky.

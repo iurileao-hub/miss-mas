@@ -37,7 +37,7 @@ export const PLACES = (() => {
     }
   }
   const taken = [free.reduce((best, place) => (Math.hypot(place.angle + 0.12, place.y - 1.75) < Math.hypot(best.angle + 0.12, best.y - 1.75) ? place : best))];
-  while (taken.length < 26) {
+  while (taken.length < 40) {
     const front = taken.length < 8 ? 1.05 : 9;
     let best = null;
     let widest = -1;
