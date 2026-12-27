@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from claude_agent_sdk import ResultMessage
 
 from shared.contracts import Kind, Role, now
 from tests.conftest import PAIR, STORY, VOICE, photo
@@ -18,6 +19,7 @@ from workshop.listen import Unclear, listen
 from workshop.night import Outside, night
 from workshop.photo_globe import photo_globe
 from workshop.voices import caption
+from workshop.window_client import Window
 
 GLOBE = photo_globe(None)
 BRIEF = {
@@ -208,6 +210,130 @@ def test_the_second_failure_makes_a_photo_globe_and_no_step_runs_twice(world, ot
     assert night(world.window, PAIR, tmp_path, others.outside) == 1
     assert state(world) == ["hung"] and hung(tmp_path / rid) == Kind.PHOTO
     assert len(others.asked) == 1, "the brief of the first night was kept"
+    assert len(others.elves) == 1, "and so was the scene"
+
+
+class Lossy:
+    """A line to the window that delivers what is asked and loses the answer, as many times as told."""
+
+    def __init__(self, world, lost: str, times: int = 1):
+        self.client, self.lost, self.times = world.handoff, lost, times
+
+    def request(self, method, path, **more):
+        answer = self.client.request(method, path, **more)
+        if path.endswith(self.lost) and self.times:
+            self.times -= 1
+            raise httpx.ReadError("the answer was lost")
+        return answer
+
+    def post(self, path, **more):
+        return self.request("POST", path, **more)
+
+
+class Killed(BaseException):
+    """Nothing in the night can catch this, as when the machine stops."""
+
+
+def killed(*_):
+    raise Killed
+
+
+def files(world, rid) -> set[str]:
+    with world.store.read() as db:
+        return {row["role"] for row in db.execute("SELECT role FROM upload WHERE round_id = ?", (rid,))}
+
+
+def test_nothing_hangs_before_the_workshop_holds_what_was_sent(world, others, tmp_path, monkeypatch):
+    rid = ready(world, voice=True)
+    window, fetch = world.window, world.window.file
+
+    def drop(round_id, role):
+        if role == Role.GUESS:
+            raise httpx.ReadError("the line dropped")
+        return fetch(round_id, role)
+
+    monkeypatch.setattr(window, "file", drop)
+    for _ in range(3):
+        assert night(window, PAIR, tmp_path, others.outside) == 1
+        world.clock.ahead += timedelta(hours=23)
+    assert state(world) == ["making"] and files(world, rid) == {"story", "guess"}
+    monkeypatch.setattr(window, "file", fetch)
+    assert night(window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["hung"] and (tmp_path / rid / "guess").read_bytes() == VOICE
+
+
+def test_the_new_recording_is_heard_even_if_the_request_got_lost(world, others, tmp_path):
+    rid, better = ready(world, voice=True), VOICE + b"better"
+    others.confidence = 0.4
+    night(Window(Lossy(world, "/resend"), pause=0), PAIR, tmp_path, others.outside)
+    assert state(world) == ["resend"]
+    world.browser("teo").post(f"/api/rounds/{rid}/resend", files={"recording": better})
+    others.confidence = 0.9
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert state(world) == ["hung"] and others.heard[-1].content == better
+
+
+def test_a_night_that_ends_right_after_delivering_is_finished_by_the_next(
+    world, others, tmp_path, monkeypatch
+):
+    rid = ready(world, voice=True)
+    window, deliver = world.window, world.window.deliver
+    monkeypatch.setattr(window, "deliver", lambda *sent: (deliver(*sent), killed()))
+    with pytest.raises(Killed):
+        night(window, PAIR, tmp_path, others.outside)
+    assert state(world) == ["hung"] and files(world, rid) == set()
+    world.clock.ahead += timedelta(hours=23)
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert set(spoken(world)) == {"guess", "story"} and "guess.ogg" in others.boxed
+
+
+def test_a_lost_lease_is_a_night_that_failed_and_not_a_quiet_one(world, others, tmp_path):
+    ready(world)
+    with pytest.raises(httpx.ReadError):
+        night(Window(Lossy(world, "/lease"), pause=0), PAIR, tmp_path, others.outside)
+
+
+def test_a_round_that_kills_the_night_stops_only_itself(world, others, tmp_path, monkeypatch):
+    rounds = ready(world, question="first"), ready(world, question="second")
+    with monkeypatch.context() as cursed:
+        cursed.setattr(elf, "work", killed)
+        for _ in range(2):
+            with pytest.raises(Killed):
+                night(world.window, PAIR, tmp_path, others.outside)
+            world.clock.ahead += timedelta(hours=23)
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert sorted(hung(tmp_path / rid) for rid in rounds) == [Kind.MISS, Kind.PHOTO]
+
+
+def test_a_line_that_fails_says_nothing_about_the_scene(world, others, tmp_path, monkeypatch):
+    rid = ready(world)
+
+    def cut(*_):
+        raise elf.CutOff
+
+    with monkeypatch.context() as outage:
+        outage.setattr(elf, "work", cut)
+        assert night(world.window, PAIR, tmp_path, others.outside) == 1
+    assert state(world) == ["making"]
+    world.clock.ahead += timedelta(hours=23)
+    # The elf works, and then the line fails during the retouch: the first version is good enough.
+    monkeypatch.setattr(elf, "work", lambda *a: others._elf(*a) if a[0].name == "first" else cut())
+    others.choice = "first"
+    assert night(world.window, PAIR, tmp_path, others.outside) == 0
+    assert hung(tmp_path / rid) == Kind.MISS
+
+
+@pytest.mark.parametrize(("status", "error"), [(529, elf.CutOff), (None, elf.Stopped)])
+def test_the_elf_tells_a_bad_line_from_a_refusal(tmp_path, monkeypatch, status, error):
+    async def answer(**_):
+        yield ResultMessage(
+            subtype="success", duration_ms=1, duration_api_ms=1, is_error=True, num_turns=1,
+            session_id="x", api_error_status=status,
+        )  # fmt: skip
+
+    monkeypatch.setattr(elf, "query", answer)
+    with pytest.raises(error):
+        elf.work(tmp_path, "Build", "http://gateway.test")
 
 
 def test_box_can_wait_for_the_next_night(world, others, tmp_path):
@@ -330,10 +456,43 @@ def test_a_guess_is_not_played_next_to_a_story_that_hurts(world, others, tmp_pat
 
 
 def test_a_photo_globe_speaks_too(world, others, tmp_path):
-    others.stop = "refusal"
+    others.problems = {"first": ["x"], "second": ["x"]}
     ready(world, voice=True)
     assert night(world.window, eve(), tmp_path, others.outside) == 0
     assert spoken(world)["guess"]["words"] and "text" in spoken(world)["story"]
+
+
+def test_a_guess_is_not_played_next_to_a_story_that_nobody_read(world, others, tmp_path):
+    others.stop = "refusal"
+    ready(world, voice=True)
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert set(spoken(world)) == {"story"}
+
+
+def test_a_recording_without_captions_still_plays(world, others, tmp_path, monkeypatch):
+    rid = ready(world, voice=True)
+    with monkeypatch.context() as broken:
+        broken.setattr(others, "_deepgram", lambda _: httpx.Response(400, json={}))
+        deaf = others.outside
+        for _ in range(2):
+            assert night(world.window, PAIR, tmp_path, deaf) == 1
+            world.clock.ahead += timedelta(hours=23)
+        assert state(world) == ["hung"]
+        (tmp_path / rid / "brief.json").write_text(json.dumps(BRIEF))
+        assert night(world.window, eve(), tmp_path, deaf) == 1
+    assert spoken(world)["guess"] == {"words": [], "end": 0}
+    assert night(world.window, eve(), tmp_path, others.outside) == 0
+    assert spoken(world)["guess"]["words"], "the words came on another night"
+
+
+def test_the_voices_do_not_wait_for_the_new_ornaments(world, others, tmp_path, monkeypatch):
+    ready(world, voice=True)
+    assert night(world.window, eve(days=1), tmp_path, others.outside) == 0
+    ready(world, question="late")
+    monkeypatch.setattr(elf, "work", killed)
+    with pytest.raises(Killed):
+        night(world.window, eve(), tmp_path, others.outside)
+    assert set(spoken(world)) == {"guess", "story"}
 
 
 def test_a_voice_that_fails_goes_back_on_the_next_night(world, others, tmp_path, monkeypatch):

@@ -31,6 +31,10 @@ class Stopped(Exception):
     """The elf declined, or ran out of time or money. Whatever it left in the folder may still be good."""
 
 
+class CutOff(Exception):
+    """The line to Claude failed. It says nothing about the scene."""
+
+
 RULES = prompt("elf.md")
 
 RETOUCH = prompt("retouch.md")
@@ -133,6 +137,8 @@ async def _work(folder: Path, told: str, gateway: str, dollars: float, seconds: 
                         if sorted(has.get("tools", ["?"])) != sorted(TOOLS) or has.get("mcp_servers"):
                             raise Armed(f"the elf woke up with {has.get('tools')}")
                     if isinstance(message, ResultMessage):
+                        if message.api_error_status:
+                            raise CutOff(f"the answer was {message.api_error_status}")
                         if message.is_error:
                             raise Stopped(message.stop_reason or message.subtype)
                         return message.total_cost_usd or 0.0

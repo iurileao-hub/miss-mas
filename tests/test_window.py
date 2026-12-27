@@ -1,12 +1,13 @@
 import io
 import json
+import re
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 from PIL import Image
 
-from shared.contracts import ROUNDS_PER_DAY, Kind, Role, Spoken, now
+from shared.contracts import ROUNDS_PER_DAY, ROUNDS_PER_NIGHT, Kind, Role, Spoken, now
 from tests.conftest import GLOBE, STORY, VOICE, photo
 from window.http import phone_number
 from window.media import BadUpload, clean_photo, voice_type
@@ -45,7 +46,41 @@ def test_a_story_stays_sealed_for_everyone_through_the_whole_round(world):
     world.window.deliver(manifest.round_id, Kind.PHOTO, now(), *GLOBE)
     sealed()
     assert world.handoff.get(f"/rounds/{rid}/files/story").status_code == 404
-    assert not list(world.store.files.glob("*/story-*"))
+    # Once the ornament is accepted, nothing of it is left to be found in the files either.
+    kept = b"".join(p.read_bytes() for p in world.home.rglob("*") if p.is_file())
+    assert STORY.encode() not in kept and GUESS.encode() not in kept
+
+
+def test_nobody_can_tell_that_an_ornament_is_ready_before_its_morning(world):
+    rid = world.open_round(files={"photo": photo()})
+    teo = world.browser("teo")
+    assert teo.get(f"/api/rounds/{rid}/clue").status_code == 200
+    assert world.browser().get(f"/api/rounds/{rid}/clue").status_code == 404
+    teo.post(f"/api/rounds/{rid}/guess", data={"text": GUESS})
+    look = lambda: (teo.get("/api/tree").json()["rounds"], teo.get(f"/api/rounds/{rid}/clue").status_code)  # noqa: E731
+    before = look()
+    [manifest] = world.window.lease()
+    world.window.deliver(manifest.round_id, Kind.PHOTO, now() + timedelta(hours=9), *GLOBE)
+    assert look() == before
+
+
+def test_a_story_sent_twice_is_one_story(world):
+    nara, teo, rid = world.browser("nara"), world.browser("teo"), str(uuid4())
+    send = lambda who, text: who.post("/api/rounds", data={"id": rid, "question": "Why?", "text": text})  # noqa: E731
+    assert send(nara, "The answer to this one got lost").json() == {"id": rid}
+    assert send(nara, STORY).status_code == 201
+    assert len(teo.get("/api/tree").json()["rounds"]) == 1
+    assert world.store.file(rid, Role.STORY).text == STORY, "the last one counts: it may be a correction"
+    assert send(teo, "Mine now").status_code == 409
+
+    # Already guessed: the page hears that it arrived, and nothing changes under the guess.
+    teo.post(f"/api/rounds/{rid}/guess", data={"text": GUESS})
+    assert send(nara, "Too late").status_code == 201
+    assert world.store.file(rid, Role.STORY).text == STORY
+    # The one that arrived counts once for the day, and still counts.
+    for _ in range(ROUNDS_PER_DAY - 1):
+        world.open_round()
+    assert nara.post("/api/rounds", data={"question": "a", "text": "b"}).status_code == 429
 
 
 def test_voices_wait_for_opening_day(world):
@@ -115,8 +150,26 @@ def test_an_unclear_recording_goes_back_to_who_sent_it(world):
     assert nara.get("/api/tree").json()["rounds"][0]["resend"] is None
     assert nara.post(f"/api/rounds/{rid}/resend", data={"text": GUESS}).status_code == 409
     assert teo.post(f"/api/rounds/{rid}/resend", data={"text": GUESS}).status_code == 204
-    assert len(world.window.lease()) == 1
+    [manifest] = world.window.lease()
+    assert manifest.attempts == 1, "a new recording starts from the beginning"
     assert len(list(world.store.files.glob("*/guess-*"))) == 0
+
+
+def test_whoever_sent_a_story_for_someone_is_the_one_to_send_it_again(world):
+    nara, teo = world.browser("nara"), world.browser("teo")
+    form = {"data": {"question": "Why?", "on_behalf": "true"}, "files": {"recording": VOICE}}
+    rid = teo.post("/api/rounds", **form).json()["id"]
+    teo.post(f"/api/rounds/{rid}/guess", data={"text": GUESS})
+    world.window.lease()
+    for _ in range(2):  # The answer to the first one may get lost.
+        assert world.handoff.post(f"/rounds/{rid}/resend", json={"what": "story"}).status_code == 204
+    assert world.handoff.post(f"/rounds/{rid}/resend", json={"what": "guess"}).status_code == 409
+    [seen] = nara.get("/api/tree").json()["rounds"]
+    assert (seen["waiting_for"], seen["resend"]) == ("teo", None)
+    again = f"/api/rounds/{rid}/resend"
+    assert nara.post(again, files={"recording": VOICE}).status_code == 409
+    assert teo.post(again, data={"text": STORY}).json()["detail"] == "on_behalf_needs_voice"
+    assert teo.post(again, files={"recording": VOICE}).status_code == 204
 
 
 def test_on_behalf_swaps_the_roles_and_refuses_a_written_story(world):
@@ -147,7 +200,6 @@ def test_bad_uploads_say_what_is_wrong(world, fields, files, code):
 
 def test_limits_and_origin(world):
     nara = world.browser("nara")
-    rid = world.open_round()
     evil = {"origin": "https://evil.test"}
     assert nara.post("/api/rounds", data={"question": "a", "text": "b"}, headers=evil).status_code == 403
     assert nara.post("/api/rounds", content=b"x", headers={"content-length": "99999999"}).status_code == 413
@@ -156,19 +208,38 @@ def test_limits_and_origin(world):
     big = nara.post("/api/rounds", content=(b"x" * 1_000_000 for _ in range(17)), headers=lying)
     assert big.status_code == 413
     assert world.browser().post("/api/rounds", content=b"x" * 1000).status_code == 404
-    for _ in range(ROUNDS_PER_DAY - 1):
+    for _ in range(ROUNDS_PER_DAY):
         world.open_round()
     assert nara.post("/api/rounds", data={"question": "a", "text": "b"}).status_code == 429
     world.clock.ahead = timedelta(days=1, minutes=1)
     assert nara.post("/api/rounds", data={"question": "a", "text": "b"}).status_code == 201
-    assert world.browser().get(f"/api/rounds/{rid}/clue").status_code == 404
+
+
+def test_the_limit_of_the_day_counts_who_sends_and_the_night_takes_the_oldest(world):
+    teo = world.browser("teo")
+    form = {"data": {"question": "Why?", "on_behalf": "true"}, "files": {"recording": VOICE}}
+    sent = [teo.post("/api/rounds", **form).json()["id"] for _ in range(ROUNDS_PER_DAY)]
+    assert teo.post("/api/rounds", **form).status_code == 429
+    world.open_round()  # The other person still has all of theirs.
+    for rid in sent:
+        teo.post(f"/api/rounds/{rid}/guess", data={"text": GUESS})
+    assert {str(m.round_id) for m in world.window.lease()} <= set(sent)
+    assert [r["state"] for r in world.store.rounds()].count("making") == ROUNDS_PER_NIGHT
+
+
+def test_line_breaks_do_not_make_a_text_too_long(world):
+    text = "a" * 999 + "\r\n" + "b" * 1000
+    rid = world.open_round(text=text)
+    assert world.store.file(rid, Role.STORY).text == text.replace("\r", "")
 
 
 def test_links(world):
     old = world.browser("nara")
     assert old.get("/api/tree").json()["me"]["id"] == "nara"
     world.store.new_link("nara")
-    assert old.get("/api/tree").json()["sample"] is True
+    seen = old.get("/api/tree").json()
+    assert seen["sample"] is True and seen["link"] == "unknown"
+    assert "link" not in world.browser().get("/api/tree").json()
     cookie = world.browser().get(f"/t/{world.links['teo']}", follow_redirects=False).headers["set-cookie"]
     assert all(word in cookie for word in ("HttpOnly", "Secure", "SameSite=lax"))
     assert world.browser().get("/t/nothing", follow_redirects=False).headers["location"] == "/?link=unknown"
@@ -185,6 +256,8 @@ def test_nothing_comes_in_before_the_person_says_yes(world):
     for path in ("/api/rounds", f"/api/rounds/{rid}/guess", f"/api/rounds/{rid}/resend"):
         answer = teo.post(path, data={"question": "?", "text": "Something"})
         assert (answer.status_code, answer.json()["detail"]) == (409, "join_first"), path
+
+    assert teo.post(f"/api/ornaments/{rid}/visibility", json={"taken_down": True}).status_code == 409
 
     # Nor can the other person send it in their place.
     form = {"data": {"question": "?", "on_behalf": "true"}, "files": {"recording": ("voice", VOICE)}}
@@ -229,7 +302,9 @@ def test_a_phone_number_becomes_one_the_whole_world_can_dial(typed, lang, number
 def test_every_page_carries_the_headers(world):
     for path in ("/", "/api/tree", "/nothing", "/t/nothing"):
         headers = world.browser().get(path, follow_redirects=False).headers
-        assert "default-src 'none'" in headers["content-security-policy"]
+        policy = dict(part.split(" ", 1) for part in headers["content-security-policy"].split("; "))
+        assert policy["default-src"] == policy["frame-ancestors"] == "'none'"
+        assert not re.search(r"\*|unsafe|https?:(?!//)", headers["content-security-policy"])
         assert headers["referrer-policy"] == "no-referrer"
 
 

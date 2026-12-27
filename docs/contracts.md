@@ -12,7 +12,8 @@ The Pydantic models in `shared/` implement this page. If they disagree, fix one 
 ```
 - A round stays in `making` for at most 2 hours. After that it returns to `ready`.
 - `resend` says which recording could not be understood. The window asks that person to send it again.
-- After two failed nights the workshop delivers a photo globe, so no round is ever stuck.
+- After two failed nights the workshop delivers a photo globe. It waits longer only if the window cannot hand over what
+  people sent: nothing hangs before the workshop holds all of it, because the window then forgets it.
 - "Taken down" is a mark on the ornament, not a state. Either person can take one down or put it back.
 
 ## Data in the window (SQLite)
@@ -22,9 +23,9 @@ The Pydantic models in `shared/` implement this page. If they disagree, fix one 
 | `round` | `id`, `storyteller_id`, `guesser_id`, `state`, `resend_what`, `question`, `created_at`, `leased_until`, `attempts`, `opened_by` |
 | `upload` | `round_id`, `role` (`clue`, `story`, `guess`), `path`, `mime`, `bytes`, `text` |
 | `ornament` | `round_id`, `kind`, `visible_from`, `taken_down`, `path_scene`, `path_cover` |
-| `voice` | `round_id`, `role`, `path`, `caption`, `visible_from` |
+| `voice` | `round_id`, `role`, `path`, `mime`, `caption`, `visible_from` |
 
-Ids are random UUIDs. Times are stored in UTC. `spoken_lang` drives transcription and sets the interface's first language.
+The id of a person is the word used in `pair.toml`. The id of a round is a random UUID that the page chooses. Times are stored in UTC. `spoken_lang` drives transcription and sets the interface's first language.
 The `PT | EN` switch is saved on the phone and never changes it.
 
 ## Pair settings
@@ -50,14 +51,14 @@ languages.
 
 | Request | Does | Notes |
 |---|---|---|
-| `GET /` | Sample tree | No cookie needed |
+| `GET /` | Sample tree | No cookie needed. With a link that was replaced, the tree says `"link": "unknown"` |
 | `GET /t/{token}` | Sets the cookie and opens the pair's tree | Changes nothing else, so link previews are harmless |
 | `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript. `waiting_for` says who has to act. An ornament delivered before its morning still reads `making` |
 | `POST /api/me` | Says yes to the invitation, with a name and a phone number | Repeating it corrects them. Until then, every other write answers `409 join_first` |
-| `POST /api/rounds` | Opens a round | Clue and story in one request. With `on_behalf`, the story must be a recording, and the other person must have joined |
-| `GET /api/rounds/{id}/clue` | The clue | Only the pair |
+| `POST /api/rounds` | Opens a round | Clue and story in one request. The same `id` again, after an answer that got lost, replaces the story while nobody has guessed, and changes nothing after that. With `on_behalf`, the story must be a recording, and the other person must have joined |
+| `GET /api/rounds/{id}/clue` | The clue | Only the pair, and only until the guess is in |
 | `POST /api/rounds/{id}/guess` | Records the guess | Only the guesser, only in `open`, only once |
-| `POST /api/rounds/{id}/resend` | Replaces the unclear recording | Only the person asked, only in `resend` |
+| `POST /api/rounds/{id}/resend` | Replaces the unclear recording | Only the person asked, only in `resend`. For a story, that is whoever sent it, and for someone else's it must be a recording |
 | `GET /ornaments/{id}/scene.glb`, `/cover.webp` | The ornament's files | `404` before `visible_from` |
 | `POST /api/ornaments/{id}/visibility` | Takes it down or puts it back | Either person |
 | `GET /api/ornaments/{id}/voices`, `/voices/{role}` | Captions, then each recording | `404` before opening day |
@@ -67,13 +68,14 @@ Internal service. Only a Sprite with the `workshop` label can reach it.
 
 | Request | Does |
 |---|---|
-| `POST /lease` | Marks up to 3 `ready` rounds as `making` and returns their manifests |
+| `GET /` | Nothing. The workshop knocks before asking, because waking the window can drop a request |
+| `POST /lease` | Marks up to 3 `ready` rounds as `making` and returns their manifests. Never repeated by itself: a second answer would be empty, and look like a quiet night |
 | `GET /rounds/{id}/files/{role}` | One file. The role is a fixed word, never a path |
 | `POST /rounds/{id}/ornament` | Delivers `kind`, `scene.glb`, `cover.webp`, `visible_from`. Sending it twice is safe |
-| `POST /rounds/{id}/resend` | Asks for `story` or `guess` again |
+| `POST /rounds/{id}/resend` | Asks for `story` or `guess` again. Sending it twice is safe |
 | `POST /rounds/{id}/voices` | Delivers one recording and its caption, with `visible_from` set to opening day, or to the ornament's morning if that is later |
 
-When an ornament is accepted, the window deletes that round's uploads.
+When an ornament is accepted, the window deletes that round's uploads and wipes them from its database.
 
 ## Upload limits
 | What | Limit |
@@ -120,10 +122,12 @@ plays instead.
  "story": {"words": [["Ah", 0.0]], "end": 14.86, "best": [8.56, 14.86], "cues": [[5.36, "goats"]]}}
 ```
 `words` and `end` come with every recording. `best` is missing when the reader's line is not a literal quote, and `cues` name
-nodes of `scene.glb`. Something written has only `{"text": "..."}`, and a recording nobody could transcribe has no words.
+nodes of `scene.glb`. Something written has only `{"text": "..."}`, and a recording nobody could transcribe has no words. If
+the transcription service fails on the eve, the voices go back without words, and the words follow on another night.
 
 The page plays the guess, then the best line, and offers the whole story with one more tap. Each thing lights up for 1.6
-seconds when it is said. A candle gets the story without the guess, which was made by someone who did not know it would hurt.
+seconds when it is said. A candle gets the story without the guess, which was made by someone who did not know it would
+hurt. So does an ornament that has no brief, because nobody knows whether that story hurts.
 
 Only start times are used. Measured on one synthetic recording in Portuguese: after 4 of 5 pauses the next word started
 within 0.06 s of the real sound, and after the other within 0.25 s. End times were off by more.
@@ -177,7 +181,7 @@ retouch is told to make the main subject bigger. In our test that took one scene
 ## Models
 | Role | Model | Effort | Cap |
 |---|---|---|---|
-| Reader | `claude-opus-5-6` | medium | One call |
+| Reader | `claude-opus-5-6` | medium | One call, with the photo of the clue if there is one |
 | Elf, retouch included | `claude-sonnet-5-6` | high | US$ 4 and 20 minutes per ornament |
 | Last look | `claude-opus-5-6` | medium | One call |
 
@@ -190,5 +194,6 @@ effort on the same briefs, names showing, and chose it. Over three rounds, makin
 | Sonnet 5.6, medium | 2 to 3 minutes | US$ 0.36 to 0.40 |
 | Opus 5.6, medium | 5 to 7 minutes | US$ 1.05 to 1.25 |
 
-If the elf refuses or runs out of time, the last version that passed inspection goes ahead. If there is none, the round
+The elf never sees the photo, only the scene that the reader describes. If the line to Claude fails, the round waits for the
+next night. If the elf refuses or runs out of time, the last version that passed inspection goes ahead. If there is none, the round
 gets a photo globe.

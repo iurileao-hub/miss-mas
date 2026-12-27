@@ -35,6 +35,10 @@ def create_app(store: Store) -> FastAPI:
     async def not_allowed(_: Request, __: NotAllowed):
         return JSONResponse({"detail": "not_allowed"}, 409)
 
+    @app.get("/", status_code=204)
+    def awake():
+        """The workshop knocks before it asks for anything."""
+
     @app.post("/lease")
     def lease() -> Lease:
         return Lease(rounds=store.lease())

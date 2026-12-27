@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -67,7 +67,8 @@ def phone_number(typed: str, lang: str) -> str:
 
 
 async def spoken_or_written(recording: UploadFile | None, text: str) -> Upload:
-    text = text.strip()
+    # A form sends each line break as two characters.
+    text = text.replace("\r\n", "\n").strip()
     if recording and not text:
         data = await recording.read(MAX_VOICE + 1)
         return Upload(voice_type(data), data)
@@ -167,9 +168,11 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         return response
 
     @app.get("/api/tree")
-    def tree(me: Visitor):
+    def tree(request: Request, me: Visitor):
         if not me:
-            return json.loads((sample / "tree.json").read_text("utf-8"))
+            # An old link in a phone that was already in must not look like somebody else's tree.
+            old = {"link": "unknown"} if request.cookies.get(COOKIE) else {}
+            return json.loads((sample / "tree.json").read_text("utf-8")) | old
         other = store.other(me["id"])
         hanging = store.ornaments()
         shown = {o["round_id"] for o in hanging}
@@ -192,7 +195,8 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
                 "storyteller": row["storyteller_id"],
                 "guesser": row["guesser_id"],
                 "question": row["question"],
-                "has_photo": bool(row["has_photo"]),
+                # The photo is gone as soon as the ornament is delivered, which is nobody's business yet.
+                "has_photo": bool(row["has_photo"]) and not making,
                 "resend": row["resend_what"] if asked == me["id"] else None,
                 "waiting_for": {State.OPEN: row["guesser_id"], State.RESEND: asked}.get(row["state"]),
             }
@@ -230,6 +234,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
     @app.post("/api/rounds", status_code=201)
     async def open_round(
         me: Player,
+        id: Annotated[UUID | None, Form()] = None,
         question: Annotated[str, Form()] = "",
         photo: Annotated[UploadFile | None, File()] = None,
         recording: Annotated[UploadFile | None, File()] = None,
@@ -250,11 +255,14 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         story = await spoken_or_written(recording, text)
         clue = Upload("image/jpeg", clean_photo(await photo.read(MAX_PHOTO + 1))) if photo else None
         storyteller, guesser = (other["id"], me["id"]) if on_behalf else (me["id"], other["id"])
-        return {"id": store.open_round(storyteller, guesser, me["id"], question, clue, story)}
+        rid = id or uuid4()
+        store.open_round(rid, storyteller, guesser, me["id"], question, clue, story)
+        return {"id": rid}
 
     @app.get("/api/rounds/{round_id}/clue")
     def clue(round_id: UUID, me: Member):
-        found = store.file(round_id, Role.CLUE)
+        row = next((r for r in store.rounds() if r["id"] == str(round_id)), None)
+        found = row and row["state"] in (State.OPEN, State.RESEND) and store.file(round_id, Role.CLUE)
         if not found:
             raise refuse(404, "not_found")
         return Response(found.data, media_type=found.mime)
@@ -292,7 +300,7 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         return ornament_file(round_id, "path_cover", "image/webp")
 
     @app.post("/api/ornaments/{round_id}/visibility", status_code=204)
-    def visibility(round_id: UUID, me: Member, wish: Visibility):
+    def visibility(round_id: UUID, me: Player, wish: Visibility):
         store.take_down(round_id, wish.taken_down)
 
     @app.get("/api/ornaments/{round_id}/voices")

@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from shared.contracts import (
     LEASE_HOURS,
@@ -22,6 +22,7 @@ from shared.contracts import (
     now,
 )
 from shared.pair import Pair
+from window.media import BadUpload
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS person (
@@ -99,6 +100,8 @@ class Store:
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys = ON")
+            # What is deleted is wiped. Without this, a sealed story would stay readable in the file.
+            db.execute("PRAGMA secure_delete = ON")
             yield db
         finally:
             db.close()
@@ -183,15 +186,28 @@ class Store:
 
     def open_round(
         self,
+        round_id: UUID,
         storyteller: str,
         guesser: str,
         opened_by: str,
         question: str,
         photo: Upload | None,
         story: Upload,
-    ) -> str:
-        round_id, moment = str(uuid4()), now()
+    ) -> None:
+        """The id comes from the page. If the answer to a first try was lost on the way, the second one
+        replaces it, and nobody finds the same story twice."""
+        rid, moment = str(round_id), now()
         with self.write() as db:
+            before = db.execute("SELECT state, opened_by FROM round WHERE id = ?", (rid,)).fetchone()
+            if before and before["opened_by"] != opened_by:
+                raise NotAllowed
+            if before and before["state"] != State.OPEN:
+                return  # It did arrive, and it has been guessed since.
+            old = db.execute(
+                "SELECT path FROM upload WHERE round_id = ? AND path IS NOT NULL", (rid,)
+            ).fetchall()
+            db.execute("DELETE FROM upload WHERE round_id = ?", (rid,))
+            db.execute("DELETE FROM round WHERE id = ?", (rid,))
             since = stamp(moment - timedelta(days=1))
             recent = db.execute(
                 "SELECT count(*) FROM round WHERE opened_by = ? AND created_at > ?", (opened_by, since)
@@ -201,12 +217,13 @@ class Store:
             db.execute(
                 "INSERT INTO round (id, storyteller_id, guesser_id, opened_by, state, question, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (round_id, storyteller, guesser, opened_by, State.OPEN, question, stamp(moment)),
+                (rid, storyteller, guesser, opened_by, State.OPEN, question, stamp(moment)),
             )
             if photo:
-                self._keep(db, round_id, Role.CLUE, photo)
-            self._keep(db, round_id, Role.STORY, story)
-        return round_id
+                self._keep(db, rid, Role.CLUE, photo)
+            self._keep(db, rid, Role.STORY, story)
+        for row in old:
+            (self.files / row["path"]).unlink(missing_ok=True)
 
     def rounds(self) -> list[sqlite3.Row]:
         with self.read() as db:
@@ -232,6 +249,8 @@ class Store:
             ).fetchone()
             if not row or person_id != self.asked(row):
                 raise NotAllowed
+            if row["resend_what"] == Spoken.STORY and person_id != row["storyteller_id"] and recording.text:
+                raise BadUpload("on_behalf_needs_voice")
             self._keep(db, row["id"], row["resend_what"], recording)
             db.execute(
                 "UPDATE round SET state = ?, resend_what = NULL WHERE id = ?", (State.READY, row["id"])
@@ -239,8 +258,9 @@ class Store:
 
     @staticmethod
     def asked(row: sqlite3.Row) -> str | None:
-        """Who has to send a recording again."""
-        return {Spoken.STORY: row["storyteller_id"], Spoken.GUESS: row["guesser_id"]}.get(row["resend_what"])
+        """Who has to send a recording again. For a story, whoever sent it: someone who needed help the first
+        time will need it now."""
+        return {Spoken.STORY: row["opened_by"], Spoken.GUESS: row["guesser_id"]}.get(row["resend_what"])
 
     def file(self, round_id: UUID, role: Role) -> Upload | None:
         """The raw material. Only the clue may ever reach a person through this."""
@@ -291,7 +311,10 @@ class Store:
                 "WHERE id = ? AND state = ?",
                 (State.RESEND, what, str(round_id), State.MAKING),
             )
-            if not done.rowcount:
+            if done.rowcount:
+                return
+            row = db.execute("SELECT state, resend_what FROM round WHERE id = ?", (str(round_id),)).fetchone()
+            if not row or (row["state"], row["resend_what"]) != (State.RESEND, what):
                 raise NotAllowed
 
     def hang(self, round_id: UUID, kind: Kind, visible_from: datetime, scene: bytes, cover: bytes) -> None:
