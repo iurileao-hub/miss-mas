@@ -661,6 +661,6 @@ def test_the_button_to_guess_is_there_without_scrolling(world, visit):
 def test_a_stranger_sees_the_sample_tree_and_cannot_act(world, visit):
     world.open_round(question="Private question")
     page = visit(None, locale="en-US")
-    assert "invented" in page.inner_text("#note")
+    assert "made up" in page.inner_text("#note")
     assert not page.locator(".act:visible").count()
     assert "Private question" not in page.content()
