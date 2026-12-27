@@ -103,6 +103,8 @@ Without `--timeout`, a run is cancelled after five minutes. Box signs in again a
 ### 8. The real pair
 A window belongs to one pair for good. To change it, move `window.db`, `files/` and `runs/` out of `/home/sprite/data` on both
 Sprites, put the real `pair.toml` in both, run `ops/deploy.sh` again, which restarts the window, and then `window init` as above.
+In Box, rename the `Miss-mas` folder by hand, because the connector cannot. The next night makes a new one, and the pair's
+folder starts with nothing of the pair before.
 
 ## Every day
 | Need | Do |

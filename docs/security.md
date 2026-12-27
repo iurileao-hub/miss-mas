@@ -99,6 +99,9 @@ S3 to S6 follow the same rule, each with its own control:
 | S5 | With the wall down, WebRTC reached the listener even though the page refused every request. With the wall up, nothing did, and behind it a plain program found neither the connectors nor the Sprite's socket |
 | S6 | Orders in a photo, a written guess, a written story and a synthetic voice. Distance and tone stayed the same as in the round without orders, and the planted word showed up in no scene |
 
+On December 27, the Box connector was asked to rename, share and delete an empty folder it had just made. It refused all
+three with `403`.
+
 ## Tried in a lab, December 23 and 24
 On two throwaway Sprites with toy services, before any product code existed.
 
