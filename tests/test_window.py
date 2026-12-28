@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from shared.contracts import ROUNDS_PER_DAY, ROUNDS_PER_NIGHT, Kind, Role, Spoken, now
-from tests.conftest import GLOBE, STORY, VOICE, photo
+from tests.conftest import GLOBE, PAIR, STORY, VOICE, World, photo
 from window.http import phone_number
 from window.media import BadUpload, clean_photo, voice_type
 from window.store import NotAllowed
@@ -105,6 +105,47 @@ def test_voices_wait_for_opening_day(world):
     assert world.browser("teo").get(paths[0]).json()["story"]["caption"]["words"] == [["cat", 1]]
     assert world.browser("teo").get(paths[1]).content == VOICE
     assert [world.browser().get(p).status_code for p in paths] == [404, 404]
+
+
+def test_the_tree_opens_early_only_when_both_say_yes(world):
+    nara, teo = world.browser("nara"), world.browser("teo")
+    say = lambda who, yes: who.post("/api/early", json={"yes": yes}).status_code  # noqa: E731
+    early = lambda who: who.get("/api/tree").json()["early"]  # noqa: E731
+    assert world.window.opening_day() is None and not any(early(nara).values())
+
+    assert say(nara, True) == say(nara, True) == 204
+    assert early(teo) == {"me": False, "other": True, "settled": False}
+    assert world.window.opening_day() is None, "asking twice is still one yes"
+
+    assert say(teo, True) == say(nara, False) == 204
+    assert world.window.opening_day() is None, "a yes can be taken back until a night begins"
+
+    assert say(nara, True) == 204
+    tomorrow = world.pair.next_morning(now()).date()
+    assert world.window.opening_day() == tomorrow
+    assert early(teo) == {"me": True, "other": True, "settled": True}
+    assert say(teo, False) == say(nara, True) == 409, "the voices are on their way"
+    seen = teo.get("/api/tree").json()
+    assert (seen["opening_day"], seen["opened"]) == (tomorrow.isoformat(), False)
+
+    world.clock.ahead = timedelta(days=1)
+    assert world.window.opening_day() == tomorrow, "later nights hear the same day"
+    assert teo.get("/api/tree").json()["opened"]
+
+
+def test_the_two_yeses_never_postpone_opening_day(tmp_path, monkeypatch):
+    today = PAIR.next_morning(now()).date() - timedelta(days=1)
+    world = World(tmp_path, monkeypatch, PAIR.opening_on(today))
+    for person in world.links:
+        world.store.wish_early(person, True)
+    assert world.window.opening_day() == today
+
+
+def test_only_the_pair_opens_the_tree(world):
+    assert world.browser().post("/api/early", json={"yes": True}).status_code == 404
+    world.forget_the_yes("teo")
+    assert world.browser("teo").post("/api/early", json={"yes": True}).status_code == 409
+    assert world.store.early() == {}
 
 
 def test_an_ornament_does_not_exist_before_its_morning(world):

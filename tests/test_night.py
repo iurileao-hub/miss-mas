@@ -498,6 +498,22 @@ def test_after_opening_day_the_voices_come_with_the_ornament_and_not_before_it(w
     assert teo.get(f"{address}/guess").content == VOICE
 
 
+def test_the_voices_go_back_early_when_both_asked(world, others, tmp_path):
+    first, far = ready(world, voice=True), eve(days=9)
+    world.store.wish_early("nara", True)
+    assert night(world.window, far, tmp_path, others.outside) == 0
+    assert spoken(world) == {}, "one yes opens nothing"
+
+    world.store.wish_early("teo", True)
+    second = ready(world, question="late", voice=True)
+    assert night(world.window, far, tmp_path, others.outside) == 0
+    teo = world.browser("teo")
+    address = "/api/ornaments/{}/voices/guess"
+    assert [teo.get(address.format(rid)).status_code for rid in (first, second)] == [404, 404]
+    world.clock.ahead = timedelta(days=1)
+    assert [teo.get(address.format(rid)).content for rid in (first, second)] == [VOICE, VOICE]
+
+
 def test_a_guess_is_not_played_next_to_a_story_that_hurts(world, others, tmp_path):
     others.brief["tone"] = "hurts"
     ready(world)

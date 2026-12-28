@@ -42,6 +42,10 @@ class Pair(Strict):
         """When the voices are released."""
         return self._at_morning(self.opening_day)
 
+    def opening_on(self, day: date | None) -> "Pair":
+        """The same pair, with the day they chose together, if they did."""
+        return self.model_copy(update={"opening_day": day}) if day else self
+
 
 def load_pair(path: Path) -> Pair:
     return Pair.model_validate(tomllib.loads(path.read_text("utf-8")))

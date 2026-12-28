@@ -14,7 +14,7 @@ daily life that start real conversations are gone.
 | Round | One clue, one sealed story, one guess, one ornament |
 | Storyteller | Who opens the round |
 | Guesser | The other person |
-| Opening day | The day the voices are released. January 6 for a real pair |
+| Opening day | The day the voices are released. January 6, Three Kings' Day, unless the pair agrees on an earlier one |
 
 ## One round
 1. **Open.** The storyteller sends a clue and the true story together, in one go. The clue is a photo, a
@@ -46,6 +46,10 @@ recording, the one who sent it is asked for another.
 Gold is what they already knew, shown as it is. The strange ones are what they found out.
 
 ## Opening day
+January 6 is Three Kings' Day, or Epiphany: the day the Magi arrived with their gifts. In many countries, Brazil among them, it is
+the last day of Christmas, and the day the tree comes down. Ours speaks then. Not everybody knows the tradition, so the invitation
+and the ornaments name the day.
+
 From opening day on, every ornament can speak. The guess comes first, said with full conviction, and then the truth: a joke
 needs its setup before its punch line.
 
@@ -58,6 +62,18 @@ the goats, then the mouthpiece, then the beret. The same scene that made no sens
 the voice of the person who was there.
 
 A written story is shown as text, and nothing lights up. The tree becomes a keepsake.
+
+### Opening early
+The two of them may be together on New Year's Eve, with a full tree. Either one can ask to open it early, and nothing happens until
+the other says yes too: each story was told with the promise that it would stay sealed until January 6, so one person alone cannot
+break it.
+
+The voices are in the workshop, so they come back with the next night and are heard in the morning. Until that night begins, either
+one can take their yes back. After it, the tree cannot be sealed again. The game goes on: presents still wait for a guess, and
+each new ornament arrives with its voices.
+
+Waiting is part of the game, so nothing invites them to skip it. The invitation does not mention it, no ornament offers it, and
+it is never red. It is in the person's own house, and the screen suggests a call to talk it over.
 
 ## The box
 Every family has a box where the ornaments wait for next year. Here it is a folder in [Box](https://www.box.com). After
@@ -76,14 +92,18 @@ outlives this app.
    screens, for someone who has never heard of it. The ornament puts itself together along the way: the clue brings the fridge,
    the guess brings the beach, the truth brings the cat. Then a name, a phone number and a yes. It says which services the voice and the photos go through, and the
    button that accepts says so. The tree is dark behind it, and its lights come on with the yes. Later, a tap on their own house
-   brings the person back here to correct the name or the number, or to read the rules again.
+   brings the person back here to correct the name or the number, to read the rules again, or to ask to
+   open the tree early.
 2. **Tree.** Turns with a finger. Ornaments and wrapped presents. Below it, always in the same place, the two things a person
    can do: **Make a guess** and **Tell a story**. Each says how it stands: "Nara left you a clue", "Teo hasn't guessed yours
-   yet". Doing one never hides the other. What was taken down is listed under them, and can be put back. A lit window means that somebody in that house is expected; both can be lit.
+   yet". Doing one never hides the other. When the other person wants to open the tree early, a plain line under them says so. What
+   was taken down is listed there too, and can be put back. A lit window means that somebody in that house is expected; both can
+   be lit.
 3. **Tell a story.** What the other person sees now (photo, question), what they hear only on opening day (the story), send.
 4. **Guess.** The clue, one record button, send.
 5. **Ornament.** The 3D scene up close, hanging from its branch in front of the lights of the tree, the day its story opens, a
-   button to call, another for WhatsApp, and "take it down". While the scene loads, and if it cannot, a picture of it is there.
+   button to call, another for WhatsApp, and "take it down". While the scene loads, and if it cannot, a
+   picture of it is there.
 
 The tree turns with a finger. Everything on it is also a real button that follows it around, so a screen reader or a
 keyboard reaches the same things. An ornament hangs where its present was and never moves to another branch. A phone that

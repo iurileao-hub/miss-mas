@@ -40,10 +40,11 @@ def serve(which: str, store: Store, home: Path) -> None:
 
     from window import handoff, http
 
+    pair = load_pair(home / "pair.toml")
     if which == "http":
-        app, port = http.create_app(store, load_pair(home / "pair.toml"), SAMPLE), 8080
+        app, port = http.create_app(store, pair, SAMPLE), 8080
     else:
-        app, port = handoff.create_app(store), 9090
+        app, port = handoff.create_app(store, pair), 9090
     # No access log: a private link is part of the address, and would end up in it.
     uvicorn.run(app, host="0.0.0.0", port=port, access_log=False, server_header=False)  # noqa: S104
 

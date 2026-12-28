@@ -1,5 +1,5 @@
 import io
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -15,7 +15,10 @@ from workshop.photo_globe import photo_globe
 from workshop.window_client import Window
 
 ROOT = Path(__file__).parent.parent
-PAIR = load_pair(ROOT / "ops" / "pair.example.toml")
+# With the next January 6 that is not tomorrow: these tests must also pass after the one in the example.
+PAIR = load_pair(ROOT / "ops" / "pair.example.toml").opening_on(
+    date((now() + timedelta(days=361)).year, 1, 6)
+)
 STORY = "I hid the umbrella in the fridge because the cat was afraid of it"
 GLOBE = photo_globe(None)
 VOICE = b"OggS" + b"\0" * 200
@@ -41,7 +44,7 @@ class Clock:
 class World:
     def __init__(self, home: Path, monkeypatch, pair=PAIR):
         self.clock, self.pair, self.home = Clock(), pair, home
-        for module in ("window.store", "window.http"):
+        for module in ("window.store", "window.http", "window.handoff"):
             monkeypatch.setattr(f"{module}.now", self.clock.now)
         self.store = Store(home)
         self.store.set_pair(pair)
@@ -49,7 +52,7 @@ class World:
         for p in pair.person:
             self.store.join(p.id, p.name, PHONE)
         self.public = http.create_app(self.store, pair, ROOT / "sample")
-        self.handoff = TestClient(handoff.create_app(self.store), base_url="http://handoff")
+        self.handoff = TestClient(handoff.create_app(self.store, pair), base_url="http://handoff")
 
     def browser(self, person: str | None = None) -> httpx.Client:
         client = TestClient(

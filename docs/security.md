@@ -42,6 +42,11 @@ normal transcription from one with a `callback`. We close this in two places:
 
 Turning web tools off in the Anthropic Console adds a third layer. It is optional, and nothing above depends on it.
 
+### Opening early is decided on the window
+The two yeses are kept on the window, and the workshop believes them. So whoever breaks into the window could forge both, and have
+the recordings there the next morning instead of on January 6. We accept that: the same intruder would only have to wait. The two
+yeses protect the promise between two people, not the tree from a stranger.
+
 ## In the browser
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
@@ -55,7 +60,7 @@ The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`. Microphone access is allo
 | Sent | Window |
 | Being made | Workshop, plus the providers: Deepgram gets the voices, and Anthropic gets the transcripts, the photo and the brief |
 | Ornament accepted | Deleted from the window, and wiped from its database, not only marked as free. The recordings stay on the workshop's disk, and a copy goes to the pair's Box folder |
-| Opening day | The recordings return to the window, for the pair only |
+| Opening day, or earlier if both asked | The recordings return to the window, for the pair only |
 | Name and phone number | Window, shown only to the other person. The workshop has only the names in `pair.toml`, which help transcription |
 | The pair asks to delete | Both Sprites are destroyed. The Box folder is deleted by hand, because the connector cannot delete |
 

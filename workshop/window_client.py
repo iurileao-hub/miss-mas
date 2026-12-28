@@ -2,12 +2,12 @@
 
 import json
 import time
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 import httpx
 
-from shared.contracts import Kind, Lease, Manifest, Role, Spoken
+from shared.contracts import Kind, Lease, Manifest, Opening, Role, Spoken
 
 
 class Window:
@@ -27,6 +27,10 @@ class Window:
                     raise
             time.sleep(self.pause * (attempt + 1))
         return answer.raise_for_status()
+
+    def opening_day(self) -> date | None:
+        """The day the two people chose, if both asked for the voices before opening day."""
+        return Opening.model_validate(self._ask("POST", "/opening").json()).day
 
     def lease(self) -> list[Manifest]:
         """Asked only once, of a window that is already awake: the answer to a second one would be empty."""

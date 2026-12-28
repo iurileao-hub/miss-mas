@@ -24,6 +24,7 @@ The Pydantic models in `shared/` implement this page. If they disagree, fix one 
 | `upload` | `round_id`, `role` (`clue`, `story`, `guess`), `path`, `mime`, `bytes`, `text` |
 | `ornament` | `round_id`, `kind`, `visible_from`, `taken_down`, `path_scene`, `path_cover` |
 | `voice` | `round_id`, `role`, `path`, `mime`, `caption`, `visible_from` |
+| `early` | `person_id`, `opening_day`. A row is one person's yes to opening the tree early. The day is empty until both are here and a night begins |
 
 The id of a person is the word used in `pair.toml`. The id of a round is a random UUID that the page chooses. Times are stored in UTC. `spoken_lang` drives transcription and sets the interface's first language.
 The `PT | EN` switch is saved on the phone and never changes it.
@@ -53,8 +54,9 @@ languages.
 |---|---|---|
 | `GET /` | Sample tree | No cookie needed. With a link that was replaced, the tree says `"link": "unknown"` |
 | `GET /t/{token}` | Sets the cookie and opens the pair's tree | Changes nothing else, so link previews are harmless |
-| `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript. `waiting_for` says who has to act. An ornament delivered before its morning still reads `making` |
+| `GET /api/tree` | Rounds and ornaments visible now | Never returns a story, a guess or a transcript. `waiting_for` says who has to act. An ornament delivered before its morning still reads `making`. `early` says whose yes is there, and `opening_day` already counts it once it is settled |
 | `POST /api/me` | Says yes to the invitation, with a name and a phone number | Repeating it corrects them. Until then, every other write answers `409 join_first` |
+| `POST /api/early` | Says yes to opening the tree early, or takes it back | `409` once a night has settled the day |
 | `POST /api/rounds` | Opens a round | Clue and story in one request. The same `id` again, after an answer that got lost, replaces the story while nobody has guessed, and changes nothing after that. With `on_behalf`, the story must be a recording, and the other person must have joined |
 | `GET /api/rounds/{id}/clue` | The clue | Only the pair, and only until the guess is in |
 | `POST /api/rounds/{id}/guess` | Records the guess | Only the guesser, only in `open`, only once |
@@ -69,6 +71,7 @@ Internal service. Only a Sprite with the `workshop` label can reach it.
 | Request | Does |
 |---|---|
 | `GET /` | Nothing. The workshop knocks before asking, because waking the window can drop a request |
+| `POST /opening` | The day the pair chose, or nothing. The first night after both said yes settles it: the next morning, and never later than the day in `pair.toml`. Asking twice is safe |
 | `POST /lease` | Marks up to 3 `ready` rounds as `making` and returns their manifests. Never repeated by itself: a second answer would be empty, and look like a quiet night |
 | `GET /rounds/{id}/files/{role}` | One file. The role is a fixed word, never a path |
 | `POST /rounds/{id}/ornament` | Delivers `kind`, `scene.glb`, `cover.webp`, `visible_from`. Sending it twice is safe |

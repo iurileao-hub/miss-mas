@@ -40,6 +40,10 @@ class Visibility(Strict):
     taken_down: bool
 
 
+class Early(Strict):
+    yes: bool
+
+
 class Joining(Strict):
     name: str
     phone: str
@@ -174,6 +178,9 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             old = {"link": "unknown"} if request.cookies.get(COOKIE) else {}
             return json.loads((sample / "tree.json").read_text("utf-8")) | old
         other = store.other(me["id"])
+        early = store.early()
+        settled = next(iter(early.values()), None)
+        chosen = pair.opening_on(settled)
         hanging = store.ornaments()
         shown = {o["round_id"] for o in hanging}
         rounds = store.rounds()
@@ -205,8 +212,9 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
             "sample": False,
             "me": {**card(me), "lang": me["spoken_lang"]},
             "other": card(other),
-            "opening_day": pair.opening_day.isoformat(),
-            "opened": now() >= pair.opening(),
+            "opening_day": chosen.opening_day.isoformat(),
+            "opened": now() >= chosen.opening(),
+            "early": {"me": me["id"] in early, "other": other["id"] in early, "settled": bool(settled)},
             "rounds": [view(row) for row in rounds if row["id"] not in shown],
             "ornaments": [
                 {
@@ -230,6 +238,10 @@ def create_app(store: Store, pair: Pair, sample: Path) -> FastAPI:
         if not name or len(name) > MAX_NAME:
             raise BadUpload("name_missing")
         store.join(me["id"], name, phone_number(typed.phone, me["spoken_lang"]))
+
+    @app.post("/api/early", status_code=204)
+    def early(me: Player, wish: Early):
+        store.wish_early(me["id"], wish.yes)
 
     @app.post("/api/rounds", status_code=201)
     async def open_round(

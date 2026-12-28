@@ -329,6 +329,60 @@ def test_an_ornament_taken_down_can_be_put_back_later(visit, hung):
     playwright.expect(nara.locator("#fallen")).to_be_hidden()
 
 
+def test_opening_early_is_there_for_whoever_looks_for_it_and_takes_two(world, visit, hung):
+    nara = visit("nara")
+    nara.click("#house-left")
+    assert not nara.is_visible("#ask-early"), "there is nothing to open yet"
+    hung(Kind.PHOTO)
+    world.open_round(question="O que tem dentro do piano?")
+    nara = visit("nara")
+    assert nara.locator("button:visible", has_text="antes").count() == 0
+    nara.click("#hanging .is-photo button")
+    assert "só conta a história em 6 de janeiro, Dia de Reis" in nara.inner_text("#opens")
+    assert nara.locator("button:visible", has_text="antes").count() == 0, "nor does the ornament"
+    nara.click("#ornament [data-close]")
+
+    nara.click("#house-left")
+    nara.click("#ask-early")
+    assert "Um presente ainda está sem palpite" in nara.inner_text("#early")
+    assert nara.evaluate(MEASURE) == {"small": [], "tiny": [], "wide": 0}
+    nara.click("#early [type=submit]")
+    nara.wait_for_selector("#early", state="hidden")
+    assert nara.inner_text("#ask-early") == "Falta o sim de Teo"
+    nara.click("#welcome-back")
+    assert "Falta o sim de Teo" in nara.inner_text("#status")
+
+    # The other one reads it below the tree. It is not one of the things that wait for him in red.
+    teo = visit("teo")
+    assert teo.inner_text("#early-note") == "Nara quer abrir a árvore antes"
+    assert teo.locator(".act.waits").count() == 1 and teo.evaluate(BELOW) == 0
+    teo.click("#early-note")
+    teo.click("#early [data-close]")
+    assert set(world.store.early()) == {"nara"}, "closing is not an answer"
+    teo.click("#early-note")
+    teo.click("#early [type=submit]")
+    teo.wait_for_selector("#early", state="hidden")
+    assert "Combinado" in teo.inner_text("#status")
+    teo.click("#act-tell")
+    assert "com a bola pronta" in teo.inner_text("#story-legend")
+    teo.click("#tell [data-close]")
+
+    # Until the elves begin, either one can change their mind.
+    teo.click("#early-note")
+    teo.click("#early [type=submit]")
+    teo.wait_for_selector("#early", state="hidden")
+    assert set(world.store.early()) == {"nara"}
+    teo.click("#early-note")
+    teo.click("#early [type=submit]")
+    teo.wait_for_selector("#early", state="hidden")
+
+    chosen = world.window.opening_day()
+    nara = visit("nara")
+    assert not nara.is_visible("#early-note")
+    nara.click("#hanging .is-photo button")
+    assert f"em {chosen.day} de" in nara.inner_text("#opens")
+
+
 def test_the_picture_stays_when_the_ornament_does_not_load(visit, hung):
     hung(Kind.PHOTO)
     nara = visit("nara")

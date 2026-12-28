@@ -64,6 +64,7 @@
     <button type="button" class="act" id="act-again" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M25 10a11 11 0 1 0 2 8M26 4v7h-7"/></svg><strong data-t="again"></strong><span></span></button>
     <button type="button" class="act" id="act-guess" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 13h22v14H5zM3 8h26v5H3zM16 8v19M16 8c-3-6-9-5-8-2 .5 2 5 2 8 2 3 0 7.5 0 8-2 1-3-5-4-8 2"/></svg><strong data-t="guess"></strong><span></span></button>
     <button type="button" class="act" id="act-tell" disabled><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a5 5 0 0 0-5 5v7a5 5 0 0 0 10 0V8a5 5 0 0 0-5-5zM6 14v1a10 10 0 0 0 20 0v-1M16 25v4M11 29h10"/></svg><strong data-t="tell"></strong><span></span></button>
+    <button type="button" class="quiet" id="early-note" hidden></button>
     <div id="fallen" hidden></div>
   </div>
 </main>
@@ -96,6 +97,17 @@
     </fieldset>
     <p class="error" role="alert" hidden></p>
     <button type="submit" class="main" data-t="send"></button>
+  </form>
+</dialog>
+
+<dialog id="early" aria-labelledby="early-title">
+  <form method="dialog">
+    <div class="top"><h2 id="early-title" tabindex="-1" autofocus></h2><button type="button" class="shut" data-close data-l="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+    <p id="early-text"></p>
+    <p class="hint" data-t="early_rest"></p>
+    <p class="hint" id="early-left"></p>
+    <p class="error" role="alert" hidden></p>
+    <button type="submit" class="soft" data-t="early_yes"></button>
   </form>
 </dialog>
 
@@ -135,6 +147,7 @@
     <p class="error" role="alert" hidden></p>
     <button type="submit" class="main" data-t="agree"></button>
     <button type="button" class="quiet" id="rules" data-t="rules"></button>
+    <button type="button" class="quiet" id="ask-early" hidden></button>
   </form>
 </dialog>
 

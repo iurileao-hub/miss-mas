@@ -6,7 +6,7 @@ import shutil
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS voice (
     round_id TEXT NOT NULL REFERENCES round, role TEXT NOT NULL, path TEXT, mime TEXT,
     caption TEXT NOT NULL, visible_from TEXT NOT NULL,
     PRIMARY KEY (round_id, role)
+) STRICT;
+CREATE TABLE IF NOT EXISTS early (
+    person_id TEXT PRIMARY KEY REFERENCES person, opening_day TEXT
 ) STRICT;
 """
 
@@ -162,6 +165,36 @@ class Store:
     def other(self, person_id: str) -> sqlite3.Row:
         with self.read() as db:
             return db.execute("SELECT * FROM person WHERE id <> ?", (person_id,)).fetchone()
+
+    # Opening the tree early. A row is a yes. The day is written once both are here and a night begins, and
+    # from then on the voices are on their way back, so neither yes can be taken back.
+
+    def wish_early(self, person_id: str, yes: bool) -> None:
+        with self.write() as db:
+            if db.execute("SELECT 1 FROM early WHERE opening_day IS NOT NULL").fetchone():
+                raise NotAllowed
+            if yes:
+                db.execute("INSERT OR IGNORE INTO early (person_id) VALUES (?)", (person_id,))
+            else:
+                db.execute("DELETE FROM early WHERE person_id = ?", (person_id,))
+
+    def early(self) -> dict[str, date | None]:
+        """Who said yes, and the day, once there is one."""
+        with self.read() as db:
+            return {
+                row["person_id"]: date.fromisoformat(row["opening_day"]) if row["opening_day"] else None
+                for row in db.execute("SELECT * FROM early")
+            }
+
+    def settle_early(self, day: date) -> date | None:
+        """The day both chose: this one, unless an earlier night already wrote another."""
+        with self.write() as db:
+            db.execute(
+                "UPDATE early SET opening_day = ? "
+                "WHERE opening_day IS NULL AND (SELECT count(*) FROM early) = 2",
+                (day.isoformat(),),
+            )
+        return next(iter(self.early().values()), None)
 
     # Rounds
 

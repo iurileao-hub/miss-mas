@@ -1,6 +1,6 @@
 """What the two Sprites say to each other. docs/contracts.md is the source of truth."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
@@ -72,6 +72,11 @@ class Manifest(Strict):
 
 class Lease(Strict):
     rounds: list[Manifest]
+
+
+class Opening(Strict):
+    day: date | None
+    """The day the pair chose for the voices. None while they have not both said yes."""
 
 
 class ResendRequest(Strict):

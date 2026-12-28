@@ -58,6 +58,7 @@ class Outside:
 def night(window: Window, pair: Pair, runs: Path, outside: Outside) -> int:
     """Returns how many rounds broke."""
     elf.check()
+    pair = pair.opening_on(window.opening_day())
     broken = finish_deliveries(window, pair, runs)
     # Before the new ornaments, which can take the whole night.
     broken += voices_back(window, pair, [note.parent for note in runs.glob("*/hung.json")], outside.deepgram)

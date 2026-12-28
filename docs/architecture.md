@@ -52,6 +52,8 @@ rim, which is what makes it read as a golden ball.
 The window forgets what people sent as soon as it accepts an ornament, so step 9 waits until step 1 has brought all of it.
 A night that ends between the two leaves a note, and the next one delivers again.
 
+Each run starts by asking the window if the pair wants the tree open early. If both said yes, opening day is the next morning.
+
 The run on the eve of opening day also returns the recordings to the window, with the captions and the cues that light up the
 scene, to be released in the morning. It does that first, because new ornaments can take the whole night. From then on, each new ornament arrives with its voices.
 

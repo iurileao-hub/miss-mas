@@ -46,6 +46,9 @@ const person = (id) => (id === tree.me?.id ? tree.me : tree.other);
 const about = (thing) => thing.question || t("photo_clue");
 const openingDay = () => new Date(`${tree.opening_day}T12:00`).toLocaleDateString(lang === "pt" ? "pt-BR" : "en-US", { day: "numeric", month: "long" });
 
+/** Three Kings' Day has a name of its own. A day the two of them chose is only a day. */
+const opening = () => ({ day: openingDay(), kings: tree.opening_day.endsWith("-01-06") });
+
 const seen = new Set(JSON.parse(localStorage.getItem("seen") ?? "[]"));
 
 let said = null;
@@ -144,6 +147,9 @@ function draw() {
 
   $("act-again").hidden = !again.length;
   if (again.length) act("act-again", true, `again_${again[0].resend}`);
+  const wish = earlyWish();
+  $("early-note").hidden = wish !== "theirs" && wish !== "both";
+  $("early-note").textContent = $("early-note").hidden ? "" : t(`early_title_${wish}`, other);
   $("act-guess").disabled = !clues.length;
   $("act-tell").disabled = false;
   const begun = clues.find(hasGuess);
@@ -170,11 +176,11 @@ const hasDraft = () => Boolean(photo || fields.question.value.trim() || !story.e
 function drawTell() {
   if (!tree?.other) return;
   const mode = fields.on_behalf.checked ? "_behalf" : "";
-  const values = { name: tree.other.name, day: openingDay() };
+  const values = { name: tree.other.name, ...opening() };
   for (const [id, key] of [["tell-title", "tell_title"], ["clue-legend", "clue_legend"], ["story-legend", "story_legend"], ["story-hint", "story_hint"]]) {
     $(id).textContent = t(key + mode, values);
   }
-  if (tree.opened && !mode) $("story-legend").textContent = t("story_legend_late", values);
+  if ((tree.opened || earlyWish() === "both") && !mode) $("story-legend").textContent = t("story_legend_late", values);
   $("behalf").textContent = t("behalf", values);
   // Nobody sends the voice of someone who has not said yes.
   $("behalf").parentElement.hidden = !tree.other.joined;
@@ -286,7 +292,7 @@ function drawOrnament() {
   $("ornament-cover").src = shown.cover;
   $("ornament-question").textContent = about(shown);
   $("opens").hidden = tree.sample || tree.opened || Boolean(shown.voices);
-  $("opens").textContent = t("opens", { day: openingDay() });
+  $("opens").textContent = t(earlyWish() === "both" ? "opens_soon" : "opens", opening());
   const phone = tree.other?.phone;
   $("reach").hidden = !phone;
   if (phone) {
@@ -347,6 +353,51 @@ $("take-down").addEventListener("click", async () => {
   drawOrnament();
 });
 
+// Opening the tree before its day. The voices come back with the elves, so it always takes a night. It is kept in the
+// person's own house, and nothing else on the tree offers it: the days of waiting are part of the game.
+
+const early = $("early");
+
+/** Whose yes is there: "", "mine", "theirs" or "both". Null when there is nothing left to decide. */
+function earlyWish() {
+  if (tree.sample || tree.opened || tree.early.settled) return null;
+  const { me, other } = tree.early;
+  return me && other ? "both" : me ? "mine" : other ? "theirs" : "";
+}
+
+function drawEarly() {
+  const wish = tree?.me && earlyWish();
+  $("ask-early").hidden = wish == null || !tree.me.joined || !tree.other.joined || !tree.ornaments.length;
+  if (wish == null) return;
+  const mode = wish && `_${wish}`;
+  const values = { ...tree.other, ...opening() };
+  for (const id of ["early-title", "ask-early"]) $(id).textContent = t(`early_title${mode}`, values);
+  $("early-text").textContent = t(`early_text${mode}`, values);
+  const n = tree.rounds.filter((round) => round.state === "open").length;
+  $("early-left").hidden = !n;
+  $("early-left").textContent = t("early_left", { n });
+  const button = early.querySelector("[type=submit]");
+  button.dataset.t = tree.early.me ? "early_no" : `early_yes${mode}`;
+  button.textContent = t(button.dataset.t);
+}
+
+function openEarly() {
+  problem(early);
+  drawEarly();
+  open(early);
+}
+
+$("early-note").addEventListener("click", openEarly);
+$("ask-early").addEventListener("click", openEarly);
+
+send(early, async () => {
+  const yes = !tree.early.me;
+  await ask("/api/early", { method: "POST", body: JSON.stringify({ yes }), headers: { "content-type": "application/json" } });
+  tree.early.me = yes;
+  say(!yes ? "early_taken_back" : tree.early.other ? "early_agreed" : "early_asked", tree.other);
+  drawEarly(); // The person's house may be open underneath.
+});
+
 // The invitation. The same form corrects the name or the number later.
 
 const joining = $("join").elements;
@@ -360,7 +411,7 @@ let beat = 0;
 function drawWelcome() {
   const { me, other } = tree ?? {};
   if (!me) return;
-  const values = { ...other, day: openingDay() };
+  const values = { ...other, ...opening() };
   const late = beat === LAST && tree.opened && !tree.sample ? "_late" : "";
   const invited = me.joined ? "rules" : other.joined ? "invited" : "invited_first";
   $("welcome-title").textContent = t(beat ? `beat_title_${beat}${late}` : invited, values);
@@ -406,6 +457,7 @@ function invite() {
     joining.phone.value = shownPhone(tree.me);
   }
   problem($("welcome"));
+  drawEarly();
   open($("welcome"));
   closer($("welcome"), EXAMPLE);
 }
@@ -464,7 +516,7 @@ for (const button of document.querySelectorAll("[data-close]")) button.addEventL
 $("act-tell").addEventListener("click", openTell);
 for (const dialog of document.querySelectorAll("dialog")) {
   dialog.addEventListener("close", async () => {
-    stage?.pause(false);
+    stage?.pause(busy());
     // Whoever closes while recording keeps what was said, and the tree tells them so.
     await Promise.all([story.finish(), answer.finish()]);
     draw();
@@ -477,6 +529,7 @@ onLanguage(() => {
   if (said) say(...said);
   drawGuess();
   drawOrnament();
+  drawEarly();
   drawWelcome();
   for (const place of document.querySelectorAll(".error:not([hidden])")) place.textContent = t(place.dataset.code);
 });

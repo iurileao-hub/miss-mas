@@ -32,7 +32,7 @@ The workshop also needs a headless Chromium. Inside it, in `/home/sprite/app`, t
 .venv/bin/python -m playwright install --with-deps --only-shell chromium
 ```
 Put `pair.toml` in `/home/sprite/data` on both, starting from `ops/pair.example.toml`, with an invented pair. Both copies must
-say the same opening day: the workshop decides when the voices are released. Then the window's two services:
+say the same opening day. The workshop releases the voices then, or earlier if both people ask on the tree. Then the window's two services:
 ```bash
 for s in http:8080 handoff:9090; do
   fly sprites services register -o "$ORG" -s miss-mas "${s%:*}" --port "${s#*:}" --cwd /home/sprite/app \

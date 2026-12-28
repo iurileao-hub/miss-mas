@@ -19,16 +19,19 @@ from shared.contracts import (
     MAX_VOICE,
     Kind,
     Lease,
+    Opening,
     ResendRequest,
     Role,
     Spoken,
+    now,
 )
 from shared.glb import BadScene, read_glb
+from shared.pair import Pair
 from window.media import BadUpload, voice_type
 from window.store import NotAllowed, Store, Upload
 
 
-def create_app(store: Store) -> FastAPI:
+def create_app(store: Store, pair: Pair) -> FastAPI:
     app = FastAPI(openapi_url=None)
 
     @app.exception_handler(NotAllowed)
@@ -38,6 +41,11 @@ def create_app(store: Store) -> FastAPI:
     @app.get("/", status_code=204)
     def awake():
         """The workshop knocks before it asks for anything."""
+
+    @app.post("/opening")
+    def opening() -> Opening:
+        """Asked at the start of each night. The first one after both said yes settles the day."""
+        return Opening(day=store.settle_early(min(pair.next_morning(now()).date(), pair.opening_day)))
 
     @app.post("/lease")
     def lease() -> Lease:

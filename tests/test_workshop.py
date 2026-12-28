@@ -1,7 +1,7 @@
 import io
 import json
 import struct
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from math import hypot
 
 import pytest
@@ -77,4 +77,4 @@ def test_mornings_follow_the_pairs_timezone():
     assert morning(2026, 12, 27, 1) == datetime(2026, 12, 27, 10, tzinfo=UTC)  # 22:00 of the 26th
     assert morning(2026, 12, 27, 9, 59) == datetime(2026, 12, 27, 10, tzinfo=UTC)
     assert morning(2026, 12, 27, 10) == datetime(2026, 12, 28, 10, tzinfo=UTC)
-    assert PAIR.opening().astimezone(UTC) == datetime(2027, 1, 6, 10, tzinfo=UTC)
+    assert PAIR.opening_on(date(2027, 1, 6)).opening().astimezone(UTC) == datetime(2027, 1, 6, 10, tzinfo=UTC)
