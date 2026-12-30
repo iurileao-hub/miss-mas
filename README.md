@@ -12,10 +12,12 @@ On January 6, the tree speaks: every ornament tells its true story, in the voice
 Kings' Day, also called Epiphany. In many countries it is the last day of Christmas, when the tree comes down, and an epiphany is
 also the moment when something suddenly makes sense. If the two of you can't wait, you can agree to open the tree early.
 
-> **Status:** being built during the Fly.io [Hack-mas](https://fly.io/hackmas/), December 26, 2026 to January 1, 2027. Rounds go
+> **Status:** built during the Fly.io [Hack-mas](https://fly.io/hackmas/), December 26, 2026 to January 1, 2027. Rounds go
 > from clue to ornament on their own, every night.
 
 ## See it
+Watch the [video](https://youtu.be/8hJVtHTHHOs), a little over two minutes long. The narrator is an AI clone of my own voice.
+
 Open the [sample tree](https://miss-mas-brjh5.sprites.app), tap an ornament and listen. Then read
 [the week behind it](sample/README.md): two Claudes played the game for seven days, and nothing was picked or played twice.
 
